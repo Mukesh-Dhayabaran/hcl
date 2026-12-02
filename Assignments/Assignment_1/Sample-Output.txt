@@ -1,0 +1,7 @@
+﻿===== PASSED STUDENTS =====
+ID: 101 | Name: Arun       | Marks: 85.50
+ID: 103 | Name: Charan     | Marks: 76.00
+ID: 105 | Name: Ezhil      | Marks: 91.00
+ID: 106 | Name: Gokul      | Marks: 68.50
+ID: 108 | Name: Karthik    | Marks: 55.00
+ID: 109 | Name: Manoj      | Marks: 88.00
