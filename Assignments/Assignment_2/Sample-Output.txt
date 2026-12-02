@@ -1,0 +1,28 @@
+﻿==============================================
+       STUDENT PERFORMANCE REPORT
+==============================================
+
+Total Students : 10
+Passed Students: 6
+Highest Marks  : 91.00
+Average Marks  : 62.05
+
+STUDENT DETAILS
+----------------------------------------------
+ID     Name         Marks    Grade
+----------------------------------------------
+101    Arun         85.50    B
+102    Bala         42.00    F
+103    Charan       76.00    C
+104    Deepak       35.50    F
+105    Ezhil        91.00    A
+106    Gokul        68.50    D
+107    Hari         49.00    F
+108    Karthik      55.00    E
+109    Manoj        88.00    B
+110    Naveen       30.00    F
+==============================================
+
+STUDENT SEARCH
+Found: Ezhil | Marks: 91.0
+Student with ID 999 not found.
