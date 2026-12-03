@@ -26,5 +26,5 @@ java -cp src StudentRecordApp
 
 ## Project Status
 
-Feature A completed.
+All features completed.
 
