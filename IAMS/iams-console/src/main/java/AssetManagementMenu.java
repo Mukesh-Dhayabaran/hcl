@@ -8,6 +8,8 @@ import java.util.Set;
 import java.util.ArrayDeque;
 import java.util.Queue;
 import java.util.Comparator;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.time.LocalDate;
 import model.Asset;
 import model.Assignment;
@@ -925,38 +927,9 @@ public class AssetManagementMenu {
                             }
 
                             System.out.println("\n--- Warranty Expiry Report ---");
-
-                            for (Warranty warranty : warranties) {
-
-                                Asset linkedAsset = assetsById.get(warranty.getAssetId());
-
-                                if (linkedAsset == null) {
-                                    continue;
-                                }
-
-                                long daysRemaining = warranty.getDaysUntilExpiry();
-
-                                System.out.println("\nAsset: "
-                                        + linkedAsset.getAssetName());
-                                System.out.println("Asset ID: "
-                                        + warranty.getAssetId());
-                                System.out.println("Expiry Date: "
-                                        + warranty.getExpiryDate());
-
-                                if (warranty.isExpired()) {
-                                    System.out.println("Status: EXPIRED");
-                                    System.out.println("Expired "
-                                            + Math.abs(daysRemaining) + " day(s) ago");
-                                } else if (warranty.isExpiringSoon()) {
-                                    System.out.println("Status: EXPIRING SOON");
-                                    System.out.println("Days remaining: "
-                                            + daysRemaining);
-                                } else {
-                                    System.out.println("Status: ACTIVE");
-                                    System.out.println("Days remaining: "
-                                            + daysRemaining);
-                                }
-                            }
+                            System.out.print(renderWarrantyExpiryReport(
+                                    warranties, assetsById
+                            ));
                             break;
                         }
 
@@ -1096,37 +1069,9 @@ public class AssetManagementMenu {
                     }
 
                     System.out.println("\n===== DEPRECIATION REPORT =====");
-                    System.out.println("Asset Name: " + selectedAsset.getAssetName());
-                    System.out.println("Asset Tag: " + selectedAsset.getAssetTag());
-                    System.out.println("Method: Straight-Line Method");
-
-                    System.out.printf(
-                            "Purchase Cost: %.2f%n",
-                            report.getPurchaseCost()
-                    );
-                    System.out.printf(
-                            "Residual Value: %.2f%n",
-                            report.getResidualValue()
-                    );
-                    System.out.println(
-                            "Useful Life: " + report.getUsefulLifeYears() + " years"
-                    );
-                    System.out.println(
-                            "Elapsed Years: " + report.getElapsedYears()
-                    );
-
-                    System.out.printf(
-                            "Annual Depreciation: %.2f%n",
-                            report.getAnnualDepreciation()
-                    );
-                    System.out.printf(
-                            "Accumulated Depreciation: %.2f%n",
-                            report.getAccumulatedDepreciation()
-                    );
-                    System.out.printf(
-                            "Current Book Value: %.2f%n",
-                            report.getCurrentValue()
-                    );
+                    System.out.println(renderDepreciationReport(
+                            selectedAsset, report
+                    ));
 
                     break;
                 }
@@ -1429,5 +1374,72 @@ public class AssetManagementMenu {
         } while (choice != 0);
 
         scanner.close();
+    }
+
+    static String renderWarrantyExpiryReport(
+            List<Warranty> warranties,
+            Map<Integer, Asset> assetsById) {
+        return warranties.stream()
+                .filter(warranty ->
+                        assetsById.get(warranty.getAssetId()) != null)
+                .map(warranty -> formatWarrantyExpiryEntry(
+                        warranty, assetsById.get(warranty.getAssetId())))
+                .collect(Collectors.joining());
+    }
+
+    private static String formatWarrantyExpiryEntry(
+            Warranty warranty,
+            Asset linkedAsset) {
+        long daysRemaining = warranty.getDaysUntilExpiry();
+        String statusAndDays;
+
+        if (warranty.isExpired()) {
+            statusAndDays = "Status: EXPIRED"
+                    + System.lineSeparator()
+                    + "Expired " + Math.abs(daysRemaining) + " day(s) ago";
+        } else if (warranty.isExpiringSoon()) {
+            statusAndDays = "Status: EXPIRING SOON"
+                    + System.lineSeparator()
+                    + "Days remaining: " + daysRemaining;
+        } else {
+            statusAndDays = "Status: ACTIVE"
+                    + System.lineSeparator()
+                    + "Days remaining: " + daysRemaining;
+        }
+
+        return "\nAsset: " + linkedAsset.getAssetName()
+                + System.lineSeparator()
+                + "Asset ID: " + warranty.getAssetId()
+                + System.lineSeparator()
+                + "Expiry Date: " + warranty.getExpiryDate()
+                + System.lineSeparator()
+                + statusAndDays
+                + System.lineSeparator();
+    }
+
+    static String renderDepreciationReport(
+            Asset asset,
+            DepreciationReport report) {
+        return Stream.of(
+                "Asset Name: " + asset.getAssetName(),
+                "Asset Tag: " + asset.getAssetTag(),
+                "Method: Straight-Line Method",
+                String.format("Purchase Cost: %.2f", report.getPurchaseCost()),
+                String.format("Residual Value: %.2f", report.getResidualValue()),
+                "Useful Life: " + report.getUsefulLifeYears() + " years",
+                "Elapsed Years: " + report.getElapsedYears(),
+                String.format(
+                        "Annual Depreciation: %.2f",
+                        report.getAnnualDepreciation()
+                ),
+                String.format(
+                        "Accumulated Depreciation: %.2f",
+                        report.getAccumulatedDepreciation()
+                ),
+                String.format(
+                        "Current Book Value: %.2f",
+                        report.getCurrentValue()
+                )
+        ).collect(Collectors.joining(System.lineSeparator()));
     }
 }
