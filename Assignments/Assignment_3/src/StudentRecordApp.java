@@ -1,4 +1,5 @@
 import java.util.List;
+import java.util.Scanner;
 
 public class StudentRecordApp {
 
@@ -19,6 +20,31 @@ public class StudentRecordApp {
                             + " | Name: " + student.name()
                             + " | Course: " + student.course()
             );
+        }
+
+        searchStudent(students);
+    }
+
+    // Search student by ID
+    private static void searchStudent(List<Student> students) {
+
+        Scanner scanner = new Scanner(System.in);
+
+        System.out.print("\nEnter Student ID to search: ");
+        int searchId = scanner.nextInt();
+
+        Student result = students.stream()
+                .filter(student -> student.id() == searchId)
+                .findFirst()
+                .orElse(null);
+
+        if (result != null) {
+            System.out.println("\nStudent Found:");
+            System.out.println("ID: " + result.id());
+            System.out.println("Name: " + result.name());
+            System.out.println("Course: " + result.course());
+        } else {
+            System.out.println("Student not found.");
         }
     }
 }
