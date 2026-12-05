@@ -276,7 +276,13 @@ class AssetManagementMenuWorkflowTest {
                 "Accumulated Depreciation: 18000.00",
                 "Current Book Value: 32000.00"
         );
-        assertContains(output, expectedReport);
+        String renderedReport = AssetManagementMenu.renderDepreciationReport(
+                new Asset(1, "AST-001", "Dell Laptop", "Laptop", "AVAILABLE"),
+                new DepreciationReport(1, 50_000, 5_000, 5, 2)
+        );
+        assertEquals(expectedReport, renderedReport);
+        assertFalse(renderedReport.endsWith(System.lineSeparator()));
+        assertContains(output, expectedReport + System.lineSeparator());
     }
 
     private String runMenu(String input) {

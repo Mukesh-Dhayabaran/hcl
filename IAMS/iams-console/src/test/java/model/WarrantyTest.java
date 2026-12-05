@@ -29,6 +29,7 @@ class WarrantyTest {
         assertFalse(warranty.isExpired());
         assertFalse(warranty.isExpiringSoon());
         assertEquals(31, warranty.getDaysUntilExpiry());
+        assertEquals(Warranty.ExpiryStatus.ACTIVE, warranty.getExpiryStatus());
     }
 
     @Test
@@ -38,6 +39,10 @@ class WarrantyTest {
         assertFalse(warranty.isExpired());
         assertTrue(warranty.isExpiringSoon());
         assertEquals(0, warranty.getDaysUntilExpiry());
+        assertEquals(
+                Warranty.ExpiryStatus.EXPIRING_SOON,
+                warranty.getExpiryStatus()
+        );
     }
 
     @Test
@@ -48,6 +53,7 @@ class WarrantyTest {
         assertTrue(warranty.isExpired());
         assertFalse(warranty.isExpiringSoon());
         assertEquals(-1, warranty.getDaysUntilExpiry());
+        assertEquals(Warranty.ExpiryStatus.EXPIRED, warranty.getExpiryStatus());
     }
 
     @Test
@@ -57,6 +63,10 @@ class WarrantyTest {
         assertFalse(warranty.isExpired());
         assertTrue(warranty.isExpiringSoon());
         assertEquals(30, warranty.getDaysUntilExpiry());
+        assertEquals(
+                Warranty.ExpiryStatus.EXPIRING_SOON,
+                warranty.getExpiryStatus()
+        );
     }
 
     @Test

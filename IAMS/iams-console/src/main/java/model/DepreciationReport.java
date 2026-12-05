@@ -1,27 +1,30 @@
-
 package model;
 
-public class DepreciationReport {
+public record DepreciationReport(
+        int assetId,
+        double purchaseCost,
+        double residualValue,
+        int usefulLifeYears,
+        int elapsedYears,
+        DepreciationStrategy strategy) {
 
-    private final int assetId;
-    private final double purchaseCost;
-    private final double residualValue;
-    private final int usefulLifeYears;
-    private final int elapsedYears;
-    private final DepreciationStrategy strategy;
-
-    public DepreciationReport(int assetId, double purchaseCost,
-                              double residualValue, int usefulLifeYears,
-                              int elapsedYears) {
-        this(assetId, purchaseCost, residualValue, usefulLifeYears,
-                elapsedYears, new StraightLineDepreciation());
+    public DepreciationReport(
+            int assetId,
+            double purchaseCost,
+            double residualValue,
+            int usefulLifeYears,
+            int elapsedYears) {
+        this(
+                assetId,
+                purchaseCost,
+                residualValue,
+                usefulLifeYears,
+                elapsedYears,
+                new StraightLineDepreciation()
+        );
     }
 
-    public DepreciationReport(int assetId, double purchaseCost,
-                              double residualValue, int usefulLifeYears,
-                              int elapsedYears,
-                              DepreciationStrategy strategy) {
-
+    public DepreciationReport {
         if (!Double.isFinite(purchaseCost) || purchaseCost <= 0) {
             throw new IllegalArgumentException(
                     "Purchase cost must be greater than zero."
@@ -53,13 +56,6 @@ public class DepreciationReport {
                     "Depreciation strategy cannot be null."
             );
         }
-
-        this.assetId = assetId;
-        this.purchaseCost = purchaseCost;
-        this.residualValue = residualValue;
-        this.usefulLifeYears = usefulLifeYears;
-        this.elapsedYears = elapsedYears;
-        this.strategy = strategy;
     }
 
     public int getAssetId() {

@@ -9,7 +9,6 @@ import java.util.ArrayDeque;
 import java.util.Queue;
 import java.util.Comparator;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import java.time.LocalDate;
 import model.Asset;
 import model.Assignment;
@@ -1422,21 +1421,17 @@ public class AssetManagementMenu {
             Warranty warranty,
             Asset linkedAsset) {
         long daysRemaining = warranty.getDaysUntilExpiry();
-        String statusAndDays;
-
-        if (warranty.isExpired()) {
-            statusAndDays = "Status: EXPIRED"
+        String statusAndDays = switch (warranty.getExpiryStatus()) {
+            case EXPIRED -> "Status: EXPIRED"
                     + System.lineSeparator()
                     + "Expired " + Math.abs(daysRemaining) + " day(s) ago";
-        } else if (warranty.isExpiringSoon()) {
-            statusAndDays = "Status: EXPIRING SOON"
+            case EXPIRING_SOON -> "Status: EXPIRING SOON"
                     + System.lineSeparator()
                     + "Days remaining: " + daysRemaining;
-        } else {
-            statusAndDays = "Status: ACTIVE"
+            case ACTIVE -> "Status: ACTIVE"
                     + System.lineSeparator()
                     + "Days remaining: " + daysRemaining;
-        }
+        };
 
         return "\nAsset: " + linkedAsset.getAssetName()
                 + System.lineSeparator()
@@ -1451,26 +1446,26 @@ public class AssetManagementMenu {
     static String renderDepreciationReport(
             Asset asset,
             DepreciationReport report) {
-        return Stream.of(
-                "Asset Name: " + asset.getAssetName(),
-                "Asset Tag: " + asset.getAssetTag(),
-                "Method: Straight-Line Method",
-                String.format("Purchase Cost: %.2f", report.getPurchaseCost()),
-                String.format("Residual Value: %.2f", report.getResidualValue()),
-                "Useful Life: " + report.getUsefulLifeYears() + " years",
-                "Elapsed Years: " + report.getElapsedYears(),
-                String.format(
-                        "Annual Depreciation: %.2f",
-                        report.getAnnualDepreciation()
-                ),
-                String.format(
-                        "Accumulated Depreciation: %.2f",
-                        report.getAccumulatedDepreciation()
-                ),
-                String.format(
-                        "Current Book Value: %.2f",
-                        report.getCurrentValue()
-                )
-        ).collect(Collectors.joining(System.lineSeparator()));
+        return """
+                Asset Name: %s
+                Asset Tag: %s
+                Method: Straight-Line Method
+                Purchase Cost: %.2f
+                Residual Value: %.2f
+                Useful Life: %d years
+                Elapsed Years: %d
+                Annual Depreciation: %.2f
+                Accumulated Depreciation: %.2f
+                Current Book Value: %.2f""".formatted(
+                asset.getAssetName(),
+                asset.getAssetTag(),
+                report.getPurchaseCost(),
+                report.getResidualValue(),
+                report.getUsefulLifeYears(),
+                report.getElapsedYears(),
+                report.getAnnualDepreciation(),
+                report.getAccumulatedDepreciation(),
+                report.getCurrentValue()
+        ).replace("\n", System.lineSeparator());
     }
 }

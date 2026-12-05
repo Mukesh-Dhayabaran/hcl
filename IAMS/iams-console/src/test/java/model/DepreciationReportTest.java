@@ -3,6 +3,7 @@ package model;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class DepreciationReportTest {
@@ -40,27 +41,87 @@ class DepreciationReportTest {
     }
 
     @Test
+    void recordAccessorsAndCompatibilityGettersExposeComponents() {
+        DepreciationStrategy strategy = new StraightLineDepreciation();
+        DepreciationReport report = new DepreciationReport(
+                7, 50_000, 5_000, 5, 2, strategy
+        );
+
+        assertEquals(7, report.assetId());
+        assertEquals(50_000, report.purchaseCost());
+        assertEquals(5_000, report.residualValue());
+        assertEquals(5, report.usefulLifeYears());
+        assertEquals(2, report.elapsedYears());
+        assertEquals(strategy, report.strategy());
+        assertEquals(report.assetId(), report.getAssetId());
+        assertEquals(report.purchaseCost(), report.getPurchaseCost());
+        assertEquals(report.residualValue(), report.getResidualValue());
+        assertEquals(report.usefulLifeYears(), report.getUsefulLifeYears());
+        assertEquals(report.elapsedYears(), report.getElapsedYears());
+    }
+
+    @Test
+    void recordUsesValueBasedEqualityForEqualComponents() {
+        DepreciationStrategy strategy = new StraightLineDepreciation();
+        DepreciationReport first = new DepreciationReport(
+                1, 50_000, 5_000, 5, 2, strategy
+        );
+        DepreciationReport second = new DepreciationReport(
+                1, 50_000, 5_000, 5, 2, strategy
+        );
+
+        assertEquals(first, second);
+        assertEquals(first.hashCode(), second.hashCode());
+        assertNotEquals(
+                first,
+                new DepreciationReport(
+                        1, 50_000, 5_000, 5, 2,
+                        new StraightLineDepreciation()
+                )
+        );
+    }
+
+    @Test
     void constructorRejectsInvalidInputs() {
-        assertThrows(IllegalArgumentException.class,
+        assertValidationFailure(
+                "Purchase cost must be greater than zero.",
+                () -> new DepreciationReport(1, 0, 5_000, 5, 1)
+        );
+        assertValidationFailure(
+                "Purchase cost must be greater than zero.",
+                () -> new DepreciationReport(1, Double.NaN, 5_000, 5, 1)
+        );
+        assertValidationFailure(
+                "Residual value must be between zero and purchase cost.",
+                () -> new DepreciationReport(1, 50_000, -1, 5, 1)
+        );
+        assertValidationFailure(
+                "Residual value must be between zero and purchase cost.",
+                () -> new DepreciationReport(1, 50_000, 60_000, 5, 1)
+        );
+        assertValidationFailure(
+                "Useful life must be greater than zero.",
+                () -> new DepreciationReport(1, 50_000, 5_000, 0, 1)
+        );
+        assertValidationFailure(
+                "Elapsed years cannot be negative.",
+                () -> new DepreciationReport(1, 50_000, 5_000, 5, -1)
+        );
+        assertValidationFailure(
+                "Depreciation strategy cannot be null.",
                 () -> new DepreciationReport(
-                        1, 0, 5_000, 5, 1));
-        assertThrows(IllegalArgumentException.class,
-                () -> new DepreciationReport(
-                        1, Double.NaN, 5_000, 5, 1));
-        assertThrows(IllegalArgumentException.class,
-                () -> new DepreciationReport(
-                        1, 50_000, -1, 5, 1));
-        assertThrows(IllegalArgumentException.class,
-                () -> new DepreciationReport(
-                        1, 50_000, 60_000, 5, 1));
-        assertThrows(IllegalArgumentException.class,
-                () -> new DepreciationReport(
-                        1, 50_000, 5_000, 0, 1));
-        assertThrows(IllegalArgumentException.class,
-                () -> new DepreciationReport(
-                        1, 50_000, 5_000, 5, -1));
-        assertThrows(IllegalArgumentException.class,
-                () -> new DepreciationReport(
-                        1, 50_000, 5_000, 5, 1, null));
+                        1, 50_000, 5_000, 5, 1, null
+                )
+        );
+    }
+
+    private static void assertValidationFailure(
+            String expectedMessage,
+            org.junit.jupiter.api.function.Executable action) {
+        IllegalArgumentException exception = assertThrows(
+                IllegalArgumentException.class,
+                action
+        );
+        assertEquals(expectedMessage, exception.getMessage());
     }
 }

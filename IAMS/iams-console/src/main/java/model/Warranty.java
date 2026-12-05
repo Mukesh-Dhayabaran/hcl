@@ -7,6 +7,12 @@ import java.util.Objects;
 
 public class Warranty {
 
+    public enum ExpiryStatus {
+        EXPIRED,
+        EXPIRING_SOON,
+        ACTIVE
+    }
+
     private int warrantyId;
     private int assetId;
     private LocalDate expiryDate;
@@ -56,5 +62,15 @@ public class Warranty {
     public boolean isExpiringSoon() {
         long daysRemaining = getDaysUntilExpiry();
         return daysRemaining >= 0 && daysRemaining <= 30;
+    }
+
+    public ExpiryStatus getExpiryStatus() {
+        if (isExpired()) {
+            return ExpiryStatus.EXPIRED;
+        }
+        if (isExpiringSoon()) {
+            return ExpiryStatus.EXPIRING_SOON;
+        }
+        return ExpiryStatus.ACTIVE;
     }
 }
