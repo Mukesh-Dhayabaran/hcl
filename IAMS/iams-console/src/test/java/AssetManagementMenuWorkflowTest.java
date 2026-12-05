@@ -11,11 +11,14 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import diagnostic.AssetAvailabilityConsistencyDiagnostic;
 import model.Asset;
+import model.Assignment;
 import model.DepreciationReport;
 import model.Warranty;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AssetManagementMenuWorkflowTest {
@@ -136,6 +139,41 @@ class AssetManagementMenuWorkflowTest {
         assertContains(output, "Asset returned successfully!");
         assertContains(output, "Current Status: AVAILABLE");
         assertContains(output, "This asset has no active assignment.");
+    }
+
+    @Test
+    void menuDisplaysAndRunsAssetAvailabilityDiagnostic() {
+        String output = runMenu("12\n0\n");
+
+        assertContains(output, "12. Diagnose Asset Availability Consistency");
+        assertContains(output, "No asset availability inconsistencies found.");
+    }
+
+    @Test
+    void menuReportsAssetAvailabilityDiagnosticFailure() {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        System.setOut(new PrintStream(output, true, StandardCharsets.UTF_8));
+
+        AssetManagementMenu.displayAssetAvailabilityConsistencyDiagnostic(
+                new AssetAvailabilityConsistencyDiagnostic(),
+                List.of(new Asset(1, "AST-001", "Dell Laptop", "Laptop", null)),
+                List.<Assignment>of()
+        );
+
+        String diagnosticOutput = output.toString(StandardCharsets.UTF_8);
+        assertContains(
+                diagnosticOutput,
+                "Asset availability diagnostic failed:"
+        );
+        assertContains(
+                diagnosticOutput,
+                "Asset status cannot be null for asset 1"
+        );
+        assertFalse(
+                diagnosticOutput.contains(
+                        "No asset availability inconsistencies found."
+                )
+        );
     }
 
     @Test

@@ -22,6 +22,7 @@ import repository.CrudRepository;
 import repository.InMemoryRepository;
 import exception.ValidationException;
 import exception.DuplicateAssetException;
+import diagnostic.AssetAvailabilityConsistencyDiagnostic;
 import java.io.IOException;
 
 public class AssetManagementMenu {
@@ -119,6 +120,7 @@ public class AssetManagementMenu {
             System.out.println("9. View All Registered Assets");
             System.out.println("10. Complete Asset Maintenance");
             System.out.println("11. Process Pending Request");
+            System.out.println("12. Diagnose Asset Availability Consistency");
             System.out.println("0. Exit");
             System.out.print("Enter your choice: ");
 
@@ -1359,6 +1361,16 @@ public class AssetManagementMenu {
                 }
 
 
+                case 12: {
+                    displayAssetAvailabilityConsistencyDiagnostic(
+                            new AssetAvailabilityConsistencyDiagnostic(),
+                            assets,
+                            assignments
+                    );
+                    break;
+                }
+
+
                 case 0:
                     System.out.println(
                             "Exiting IT Asset Management System. Goodbye!"
@@ -1367,13 +1379,32 @@ public class AssetManagementMenu {
 
                 default:
                     System.out.println(
-                            "Invalid choice! Please select an option from 0 to 11."
+                            "Invalid choice! Please select an option from 0 to 12."
                     );
             }
 
         } while (choice != 0);
 
         scanner.close();
+    }
+
+    static void displayAssetAvailabilityConsistencyDiagnostic(
+            AssetAvailabilityConsistencyDiagnostic diagnostic,
+            List<Asset> assets,
+            List<Assignment> assignments) {
+        try {
+            List<String> findings = diagnostic.diagnose(assets, assignments);
+            if (findings.isEmpty()) {
+                System.out.println("No asset availability inconsistencies found.");
+            } else {
+                System.out.println("Asset availability inconsistencies:");
+                findings.forEach(System.out::println);
+            }
+        } catch (AssetAvailabilityConsistencyDiagnostic.DiagnosticException e) {
+            System.out.println(
+                    "Asset availability diagnostic failed: " + e.getMessage()
+            );
+        }
     }
 
     static String renderWarrantyExpiryReport(
