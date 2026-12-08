@@ -1,0 +1,89 @@
+IAMS Day 21 EXPLAIN Evidence
+============================
+
+Status: Actual MySQL EXPLAIN output recorded.
+MySQL Server: 8.0.43
+Database: iams_db
+Evidence captured: 2026-12-08
+
+Index deployment context
+------------------------
+The two intended indexes are declared inline in schema.sql for fresh
+database creation. For an existing database, use the targeted
+`migrations/001_add_reporting_indexes.sql` only after checking SHOW INDEX
+output and confirming each index is absent. Do not apply schema.sql to an
+existing database because it drops and recreates the tables.
+
+1. Current asset assignments by employee
+-----------------------------------------
+Intended index: ix_assignment_employee_return_asset
+Columns: (employee_id, return_date, asset_id)
+
+EXPLAIN
+SELECT
+    u.user_id,
+    u.name AS employee_name,
+    COUNT(DISTINCT a.asset_id) AS current_asset_count
+FROM app_user AS u
+LEFT JOIN assignment AS a
+    ON u.user_id = a.employee_id
+   AND a.return_date IS NULL
+WHERE u.role = 'EMPLOYEE'
+GROUP BY
+    u.user_id,
+    u.name;
+
+Actual EXPLAIN output
+| id | select_type | table      | type  | possible_keys                                             | key                                  | key_len | rows | filtered | Extra                     |
+|----|-------------|------------|-------|-----------------------------------------------------------|--------------------------------------|---------|------|----------|---------------------------|
+| 1  | SIMPLE      | assignment | index | ix_assignment_employee_id, ix_assignment_employee_return_asset | ix_assignment_employee_return_asset | 20      | 25   | 10       | Using where; Using index |
+
+The chosen key is `ix_assignment_employee_return_asset`. `type = index`
+indicates an index scan, not a selective range scan.
+
+2. Maintenance activity by category and status
+-----------------------------------------------
+Intended index: ix_maintenance_date_asset_status
+Columns: (maintenance_date, asset_id, status)
+
+EXPLAIN
+SELECT
+    c.category_id,
+    c.category_name,
+    m.status AS maintenance_status,
+    COUNT(m.maintenance_id) AS maintenance_events,
+    COUNT(DISTINCT m.asset_id) AS affected_assets,
+    MIN(m.maintenance_date) AS first_maintenance_date,
+    MAX(m.maintenance_date) AS latest_maintenance_date
+FROM maintenance AS m
+JOIN asset AS a
+    ON m.asset_id = a.asset_id
+JOIN asset_category AS c
+    ON a.category_id = c.category_id
+WHERE m.maintenance_date >= '2024-01-01'
+  AND m.maintenance_date < '2025-01-01'
+GROUP BY
+    c.category_id,
+    c.category_name,
+    m.status;
+
+Actual EXPLAIN output
+| id | select_type | table | type  | possible_keys                                             | key                                  | key_len | ref              | rows | filtered | Extra                               |
+|----|-------------|-------|-------|-----------------------------------------------------------|--------------------------------------|---------|------------------|------|----------|-------------------------------------|
+| 1  | SIMPLE      | m     | index | ix_maintenance_asset_id, ix_maintenance_date_asset_status | ix_maintenance_date_asset_status | 33 | NULL | 20 | 100 | Using where; Using index; Using temporary |
+| 1  | SIMPLE      | a     | eq_ref | PRIMARY | PRIMARY | 8 | iams_db.m.asset_id | 1 | 100 | NULL |
+
+The maintenance table uses `ix_maintenance_date_asset_status` with
+`type = index`, which indicates an index scan rather than a selective range
+scan. `Using temporary` appears for this query. The asset table is accessed
+with `eq_ref` using its primary key.
+
+Fields to inspect
+-----------------
+type, possible_keys, key, key_len, rows, filtered, Extra
+
+The actual EXPLAIN rows are recorded under each query above. The `key` fields
+show the indexes selected for these captured plans. Row counts and filtered
+values are optimizer estimates, not measured execution times. No execution
+timing or performance improvement is claimed. EXPLAIN ANALYZE executes the
+query and is not part of this implementation.
