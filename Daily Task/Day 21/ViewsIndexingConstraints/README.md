@@ -1,32 +1,27 @@
-# Day 21: Views, Indexes, and Constraints
+# E-commerce Views, Indexing, and Constraints
 
-This task builds on the e-commerce tables from Day 20. The SQL files use the existing `ecommerce_day20` database; they do not create or seed it.
+This project contains supplemental MySQL scripts for the `ecommerce` schema and sample data defined by the E-commerce Joins and Aggregations project. It does not create or seed the database. Run that project's `schema.sql` and `seed.sql` first, using a fresh database and the same MySQL server.
 
-## What the scripts demonstrate
+## What the scripts contain
 
-- **Business-rule CHECK constraints:** `constraints.sql` checks existing order statuses and customer emails, then defines rules that allow only `Processing`, `Shipped`, or `Delivered` order statuses and require customer emails to be non-empty and have no surrounding spaces. Its two commented negative-test inserts use an unsupported status and a blank email; run them individually only after their corresponding constraints exist, and expect each to be rejected. CHECK constraints require MySQL 8.0.16 or later.
-- **Composite index and EXPLAIN:** `index_explain.sql` runs the same order lookup with `EXPLAIN` before and after creating `idx_orders_customer_date` on `(customer_id, order_date)`. The index is one-time DDL.
-- **Reporting view:** `reporting_view.sql` creates `vw_order_revenue`, which reports order and customer details, item-line counts, and revenue per order, then selects the view's rows in date order.
-- **Cascading delete:** `cascade_demo.sql` starts a transaction, adds a temporary order and item, deletes that order to demonstrate the existing cascade to its item, checks the result, and rolls back. Run the whole script in one session; it ends by checking that the temporary records are gone.
+- `constraints.sql` checks existing order statuses and customer emails, then adds `chk_orders_status` and `chk_customers_email_trimmed`. The checks restrict non-NULL values; in MySQL, a `CHECK` accepts an expression that evaluates to `UNKNOWN`, including expressions evaluated with `NULL`. In the referenced schema, both `orders.status` and `customers.email` are `NOT NULL`, so those column definitions also reject NULL. The preflight queries surface NULL values if the script is used with a schema that permits them. The commented negative tests are intentionally invalid examples and should be run individually only after the corresponding constraint exists. Enforced `CHECK` constraints require MySQL 8.0.16 or later.
+- `index_explain.sql` runs the same order lookup with `EXPLAIN` before and after creating `idx_orders_customer_date` on `(customer_id, order_date)`. `EXPLAIN` reports optimizer choices and estimates; it does not measure execution time or prove a performance improvement.
+- `reporting_view.sql` creates and queries `vw_order_revenue`, with one row per order and aggregated item-line count and revenue.
+- `cascade_demo.sql` inserts a temporary order and line item, deletes the order to demonstrate the existing `ON DELETE CASCADE`, checks the child row, and rolls back. It requires the `customers`, `products`, `orders`, and `order_items` tables; at least one existing customer and product; `fk_order_items_order` configured with `ON DELETE CASCADE`; and transactional tables (InnoDB). Run the script in one session so its user variable remains available.
 
-## Completed execution results
+## Execution sequence
 
-- **Constraints:** Created and verified `chk_orders_status` and `chk_customers_email_trimmed`. The invalid order status and blank email were both rejected with MySQL Error 3819.
-- **Composite index:** Created `idx_orders_customer_date` on `(customer_id, order_date)` and retained the existing indexes. Before creation, `idx_orders_customer_id` was selected with `Using where; Using filesort`. After creation, `idx_orders_customer_date` was selected with `Using index condition; Backward index scan`. The estimated row count remained 2. These plan details do not establish a measured query-time improvement.
-- **Reporting view:** Created and verified `vw_order_revenue`. It reports 20 orders and 40 item lines, with total revenue of 10,680.79.
-- **Cascade demonstration:** Temporary order ID 21 had one child item. Its child count was zero after deleting the order; after rollback, there were zero temporary orders and zero temporary items. Existing sample records were preserved.
+Use the same MySQL database/session context for the dependent scripts. Review all preflight results before applying DDL.
 
-## Execution order
+1. In `constraints.sql`, inspect the preflight query results, then apply the two constraint definitions once. Do not rerun them if those named constraints already exist.
+2. In `index_explain.sql`, capture the first `EXPLAIN` plan before creating the index.
+3. Apply the `CREATE INDEX` definition once. Do not rerun it if `idx_orders_customer_date` already exists.
+4. Capture the second `EXPLAIN` plan from the same query after the index creation.
+5. In `reporting_view.sql`, create and inspect `vw_order_revenue`. Creation fails if that view already exists; do not rerun without first choosing an approved view replacement procedure.
+6. Run `cascade_demo.sql` last as a single script in one session and allow its `ROLLBACK` to complete. Do not commit the demonstration transaction.
 
-Run the files in this order, reviewing each step before moving on:
+The constraint, index, and view DDL are not undone by the cascade demonstration's rollback. Check for existing definitions before applying one-time DDL; rerunning a constraint or index addition can fail because its name already exists.
 
-1. `constraints.sql` — inspect both preflight query results before applying the `ALTER TABLE` statements. The commented negative tests are separate checks to run only after the constraints have been created.
-2. `index_explain.sql` — capture the first `EXPLAIN` before the `CREATE INDEX`, then capture the second `EXPLAIN` after it. Do not rerun the index creation if `idx_orders_customer_date` already exists.
-3. `reporting_view.sql` — create and query the view. View creation is one-time; do not rerun it if `vw_order_revenue` already exists.
-4. `cascade_demo.sql` — run as a single script in one session and let its `ROLLBACK` complete; do not commit the demonstration transaction.
+## Available evidence and execution status
 
-The constraint, index, and view statements change the database schema and are not undone by the cascade demonstration's rollback. Review the scripts before running their one-time DDL statements.
-
-## EXPLAIN evidence
-
-The before/after `EXPLAIN` screenshots are saved in `evidence/explain_before_index.png` and `evidence/explain_after_index.png`.
+The `evidence/explain_before_index.png` and `evidence/explain_after_index.png` files are limited snapshots of displayed EXPLAIN plans. They show differing selected-key/plan information, but do not establish the active database, MySQL server version, that the supplied index creation occurred between captures, or measured execution-time improvement. They do not document execution results for the constraint, reporting-view, or cascade scripts. No broader successful execution status is asserted by this README.

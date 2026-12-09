@@ -1,15 +1,17 @@
-USE ecommerce_day20;
+USE ecommerce;
 
 -- Check existing orders before adding the approved status constraint.
 SELECT status, COUNT(*) AS row_count
 FROM orders
 GROUP BY status
-HAVING status NOT IN ('Processing', 'Shipped', 'Delivered');
+HAVING status IS NULL
+    OR status NOT IN ('Processing', 'Shipped', 'Delivered');
 
 -- Check customer emails for blank values or leading/trailing spaces.
 SELECT customer_id, email
 FROM customers
-WHERE OCTET_LENGTH(email) = 0
+WHERE email IS NULL
+   OR OCTET_LENGTH(email) = 0
    OR OCTET_LENGTH(email) <> OCTET_LENGTH(TRIM(email));
 
 -- One-time DDL: add the approved business-rule constraints after reviewing preflight results.

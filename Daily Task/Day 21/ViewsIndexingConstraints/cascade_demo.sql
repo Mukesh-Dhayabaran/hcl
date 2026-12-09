@@ -1,4 +1,4 @@
-USE ecommerce_day20;
+USE ecommerce;
 
 -- Insert a temporary order and line item, prove the order_items cascade, then roll back.
 -- Run in one session so @temporary_order_id remains available throughout the demonstration.

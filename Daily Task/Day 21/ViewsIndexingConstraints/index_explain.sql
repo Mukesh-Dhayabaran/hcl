@@ -1,4 +1,4 @@
-USE ecommerce_day20;
+USE ecommerce;
 
 -- Baseline plan: run and save this EXPLAIN output before creating the index.
 EXPLAIN

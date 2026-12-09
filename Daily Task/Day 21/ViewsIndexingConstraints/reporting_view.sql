@@ -1,7 +1,7 @@
-USE ecommerce_day20;
+USE ecommerce;
 
 -- One row per order. The order_items join aggregates each order's line revenue once.
--- One-time DDL: the live audit reported that this view name does not yet exist.
+-- One-time DDL: CREATE VIEW fails if this view name already exists.
 CREATE VIEW vw_order_revenue AS
 SELECT
     o.order_id,
