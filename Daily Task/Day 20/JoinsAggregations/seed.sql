@@ -1,4 +1,4 @@
-USE ecommerce_day20;
+USE ecommerce;
 
 INSERT INTO customers
     (customer_id, first_name, last_name, email, phone, city, country)

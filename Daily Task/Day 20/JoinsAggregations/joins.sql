@@ -1,4 +1,4 @@
-USE ecommerce_day20;
+USE ecommerce;
 
 -- 1. Which customers have never placed an order?
 -- LEFT JOIN plus IS NULL keeps only customer rows with no matching order.

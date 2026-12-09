@@ -1,8 +1,8 @@
-CREATE DATABASE IF NOT EXISTS ecommerce_day20
+CREATE DATABASE IF NOT EXISTS ecommerce
     CHARACTER SET utf8mb4
     COLLATE utf8mb4_0900_ai_ci;
 
-USE ecommerce_day20;
+USE ecommerce;
 
 CREATE TABLE customers (
     customer_id INT UNSIGNED NOT NULL AUTO_INCREMENT,
