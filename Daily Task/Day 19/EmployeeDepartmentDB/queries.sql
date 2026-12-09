@@ -1,5 +1,5 @@
 -- ============================================================
--- Day 19: CRUD Operations
+-- Employee and Department Database: CRUD Queries
 -- Employee and Department Database
 -- File: queries.sql
 -- ============================================================
@@ -146,5 +146,5 @@ WHERE employee_id = 25;
 
 
 -- ============================================================
--- END OF DAY 19 QUERIES
+-- END OF EMPLOYEE AND DEPARTMENT QUERIES
 -- ============================================================

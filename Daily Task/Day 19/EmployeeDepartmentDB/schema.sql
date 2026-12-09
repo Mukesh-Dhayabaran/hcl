@@ -1,4 +1,4 @@
--- Day 19: CRUD Operations
+-- Employee and Department Database: Schema
 -- Employee and Department Database
 
 CREATE DATABASE IF NOT EXISTS employee_department_db;
@@ -14,7 +14,7 @@ CREATE TABLE departments (
                              department_id INT PRIMARY KEY AUTO_INCREMENT,
                              department_name VARCHAR(100) NOT NULL,
                              location VARCHAR(100) NOT NULL
-);
+) ENGINE=InnoDB;
 
 -- Employees table
 CREATE TABLE employees (
@@ -30,6 +30,5 @@ CREATE TABLE employees (
                                FOREIGN KEY (department_id)
                                    REFERENCES departments(department_id)
                                    ON DELETE SET NULL
-);
-
+) ENGINE=InnoDB;
 

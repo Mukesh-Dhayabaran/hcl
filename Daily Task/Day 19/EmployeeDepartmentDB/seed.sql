@@ -1,4 +1,4 @@
--- Day 19: CRUD Operations
+-- Employee and Department Database: Sample Data
 -- Sample Data: 5 Departments + 25 Employees = 30 Rows
 
 USE employee_department_db;
