@@ -15,6 +15,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 public class AssetAvailabilityConsistencyDiagnostic {
 
@@ -86,28 +87,29 @@ public class AssetAvailabilityConsistencyDiagnostic {
 
     private static Map<Integer, String> checkAssetStatuses(
             List<AssetSnapshot> assets) {
-        Map<Integer, String> statuses = new LinkedHashMap<>();
-        for (AssetSnapshot asset : assets) {
-            statuses.put(
-                    asset.assetId(),
-                    Objects.requireNonNull(
-                            asset.status(),
-                            "Asset status cannot be null for asset "
-                                    + asset.assetId()
-                    )
-            );
-        }
+        Map<Integer, String> statuses = assets.stream()
+                .collect(Collectors.toMap(
+                        AssetSnapshot::assetId,
+                        asset -> Objects.requireNonNull(
+                                asset.status(),
+                                "Asset status cannot be null for asset "
+                                        + asset.assetId()
+                        ),
+                        (previousStatus, latestStatus) -> latestStatus,
+                        LinkedHashMap::new
+                ));
         return Collections.unmodifiableMap(statuses);
     }
 
     private static Map<Integer, Long> countActiveAssignments(
             List<AssignmentSnapshot> assignments) {
-        Map<Integer, Long> activeCounts = new LinkedHashMap<>();
-        for (AssignmentSnapshot assignment : assignments) {
-            if (assignment.returnDate() == null) {
-                activeCounts.merge(assignment.assetId(), 1L, Long::sum);
-            }
-        }
+        Map<Integer, Long> activeCounts = assignments.stream()
+                .filter(assignment -> assignment.returnDate() == null)
+                .collect(Collectors.groupingBy(
+                        AssignmentSnapshot::assetId,
+                        LinkedHashMap::new,
+                        Collectors.counting()
+                ));
         return Collections.unmodifiableMap(activeCounts);
     }
 

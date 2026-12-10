@@ -40,11 +40,11 @@ boundaries, non-finite and invalid inputs, and strategy selection through
 
 **My review:** I will compare the observed application output against the requirements and correct only confirmed defects. AI-generated suggestions will be reviewed rather than accepted without verification.
 
-**Validation:** The project currently has 57 passing JUnit 5 tests. The suite
-covers generic repositories, asset registration and requests, assignment and
-return, maintenance, licence-seat allocation and limits, warranty expiry,
-depreciation validation, report strategy selection, and valid classpath CSV
-loading. Maven verification was completed with `mvn clean test`.
+**Validation:** The latest `mvn clean test` run completed with 80 tests run,
+0 failures, 0 errors, 0 skipped, and `BUILD SUCCESS`. The suite covers generic
+repositories, asset registration and requests, assignment and return,
+maintenance, licence-seat allocation and limits, warranty expiry, depreciation
+validation, report strategy selection, and valid classpath CSV loading.
 
 The following limitations remain:
 
@@ -57,3 +57,63 @@ The following limitations remain:
   and lists/maps and remains a large, mixed-responsibility class.
 - Role-based access, immutable asset history, and sub-two-second reporting
   have not been implemented or measured.
+
+## Entry 4: Java Stream API Review
+
+**AI assistance used:** Copilot
+
+**Purpose:** Generate and review stream-based implementations for the warranty
+expiry report and asset availability diagnostic.
+
+**AI suggestions:** The warranty expiry report in `AssetManagementMenu` uses
+`filter`, `map`, and `Collectors.joining()`. In
+`AssetAvailabilityConsistencyDiagnostic`, the asset status snapshot uses
+`Collectors.toMap()` with `LinkedHashMap` and a merge function that retains
+the latest status for duplicate asset IDs. Active assignment counts use
+`filter()`, `Collectors.groupingBy()`, `LinkedHashMap`, and
+`Collectors.counting()`.
+
+**My review:** The stream refactoring preserves first-seen key ordering,
+duplicate asset ID behavior, and null-status validation. The stream operations
+avoid side effects, and the resulting maps remain unmodifiable. The warranty
+report suggestion was reviewed against the existing implementation; its output
+behavior is covered by the existing workflow test. The diagnostic refactoring
+preserves existing behavior and does not address a confirmed production defect.
+
+**Validation:** Three additional diagnostic tests cover duplicate asset IDs,
+asset finding order, and missing-asset finding order. The targeted diagnostic
+tests passed. The full `mvn clean test` run completed with 80 tests run,
+0 failures, 0 errors, 0 skipped, and `BUILD SUCCESS`.
+
+## Entry 5: SQL Report Generation and Review
+
+**AI assistance used:** Copilot
+
+**Purpose:** Review three existing MySQL reports in
+`IAMS/database/project_reports.sql` with Copilot: asset inventory grouped by
+category and status, current asset assignments grouped by employee, and asset
+request backlog grouped by category and request status.
+
+**My review:** Copilot's review identified incorrect alternative query
+patterns and the corrections needed to preserve the intended report results:
+
+The inventory report retains a `LEFT JOIN` so categories with no assets are
+included, and uses `COUNT(a.asset_id)` rather than `COUNT(*)` so those
+categories show zero. The assignment report keeps
+`a.return_date IS NULL` in the join's `ON` clause so employees without active
+assignments remain included. The request backlog uses `HAVING` for the
+grouped pending-request condition; filtering pending rows in `WHERE` would
+remove approved and rejected requests before aggregation.
+
+**Validation:** The inventory report executed successfully and returned 48
+rows; four categories without assets showed `NULL` status and an asset count
+of zero. The employee assignment report executed successfully and returned
+26 employees: 6 with one active asset and 20 with zero. The request backlog
+report executed successfully and returned 5 categories, each with 5 pending
+requests. A separate status aggregation query confirmed that all 25 requests
+in the current database are `PENDING`.
+
+**Limitation:** The current request dataset contains no `APPROVED` or
+`REJECTED` requests. Conditional aggregation for those statuses is present in
+the SQL, but has not been demonstrated against matching records. Test data
+was not modified.

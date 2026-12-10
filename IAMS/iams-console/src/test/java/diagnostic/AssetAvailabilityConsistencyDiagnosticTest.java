@@ -183,6 +183,68 @@ class AssetAvailabilityConsistencyDiagnosticTest {
         assertEquals(2, executor.submittedTaskCount.get());
     }
 
+
+    @Test
+    void duplicateAssetIdsUseTheLastStatus() {
+        List<String> findings = diagnose(
+                List.of(asset(1, "ASSIGNED"), asset(1, "AVAILABLE")),
+                List.of(assignment(1, null))
+        );
+
+        assertEquals(
+                List.of("Non-assigned asset 1 has an active assignment."),
+                findings
+        );
+    }
+
+    @Test
+    void findingsFollowFirstSeenAssetOrder() {
+        List<String> findings = diagnose(
+                List.of(
+                        asset(3, "AVAILABLE"),
+                        asset(1, "AVAILABLE"),
+                        asset(2, "AVAILABLE")
+                ),
+                List.of(
+                        assignment(3, null),
+                        assignment(1, null),
+                        assignment(2, null)
+                )
+        );
+
+        assertEquals(
+                List.of(
+                        "Non-assigned asset 3 has an active assignment.",
+                        "Non-assigned asset 1 has an active assignment.",
+                        "Non-assigned asset 2 has an active assignment."
+                ),
+                findings
+        );
+    }
+
+    @Test
+    void missingAssetFindingsFollowFirstSeenAssignmentOrder() {
+        List<String> findings = diagnose(
+                List.of(),
+                List.of(
+                        assignment(99, null),
+                        assignment(42, null),
+                        assignment(7, null),
+                        assignment(42, null)
+                )
+        );
+
+        assertEquals(
+                List.of(
+                        "Active assignment references missing asset 99.",
+                        "Active assignment references missing asset 42.",
+                        "Active assignment references missing asset 7."
+                ),
+                findings
+        );
+    }
+
+
     private static List<String> diagnose(
             List<Asset> assets,
             List<Assignment> assignments) {
