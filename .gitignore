@@ -8,3 +8,5 @@ target/
 
 # Java compiled files
 *.class
+
+**/out/
