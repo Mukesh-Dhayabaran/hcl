@@ -1,4 +1,3 @@
-
 CREATE DATABASE IF NOT EXISTS online_course_analytics;
 USE online_course_analytics;
 
@@ -8,7 +7,7 @@ CREATE TABLE Student (
     department VARCHAR(50) NOT NULL,
     email VARCHAR(100) UNIQUE NOT NULL,
     admission_date DATE NOT NULL
-) ENGINE=InnoDB;
+);
 
 CREATE TABLE Course (
     course_id INT PRIMARY KEY,
@@ -16,7 +15,7 @@ CREATE TABLE Course (
     category VARCHAR(50) NOT NULL,
     course_fee DECIMAL(10,2) NOT NULL,
     CONSTRAINT chk_course_fee CHECK (course_fee >= 0)
-) ENGINE=InnoDB;
+);
 
 CREATE TABLE Enrollment (
     enrollment_id INT PRIMARY KEY,
@@ -30,7 +29,7 @@ CREATE TABLE Enrollment (
         FOREIGN KEY (course_id) REFERENCES Course(course_id),
     CONSTRAINT chk_enrollment_status
         CHECK (status IN ('ENROLLED', 'COMPLETED', 'CANCELLED'))
-) ENGINE=InnoDB;
+);
 
 CREATE TABLE Payment (
     payment_id INT PRIMARY KEY,
@@ -43,4 +42,4 @@ CREATE TABLE Payment (
     CONSTRAINT chk_payment_amount CHECK (amount >= 0),
     CONSTRAINT chk_payment_status
         CHECK (payment_status IN ('PAID', 'PENDING', 'FAILED'))
-) ENGINE=InnoDB;
+);
