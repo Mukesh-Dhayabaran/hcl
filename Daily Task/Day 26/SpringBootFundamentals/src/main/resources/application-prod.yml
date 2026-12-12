@@ -1,0 +1,8 @@
+server:
+  port: 8080
+
+app:
+  name: Spring Boot Fundamentals (Production)
+  greeting: Hello from production
+  feature:
+    enabled: false

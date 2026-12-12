@@ -1,0 +1,15 @@
+spring:
+  application:
+    name: spring-boot-fundamentals
+
+app:
+  name: Spring Boot Fundamentals
+  greeting: Hello
+  feature:
+    enabled: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

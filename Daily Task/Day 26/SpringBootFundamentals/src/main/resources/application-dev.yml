@@ -1,0 +1,8 @@
+server:
+  port: 8081
+
+app:
+  name: Spring Boot Fundamentals (Development)
+  greeting: Hello from development
+  feature:
+    enabled: true
