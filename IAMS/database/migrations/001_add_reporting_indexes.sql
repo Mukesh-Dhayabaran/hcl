@@ -2,6 +2,10 @@
 -- Before applying, inspect current indexes:
 --   SHOW INDEX FROM `assignment`;
 --   SHOW INDEX FROM `maintenance`;
+-- For each intended name, compare Key_name, Seq_in_index, and Column_name
+-- with the definitions below. Confirm the target tables and columns exist.
+-- If an equivalent index already exists under another name, review it before
+-- adding a duplicate; do not infer safety from the name alone.
 -- MySQL 8 does not support the required ADD INDEX IF NOT EXISTS form.
 -- Reapplying an index addition when that index exists fails with a duplicate
 -- index-name error. Apply each addition only when its exact index name is

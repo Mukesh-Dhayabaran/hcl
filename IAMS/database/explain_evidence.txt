@@ -1,10 +1,16 @@
-IAMS Day 21 EXPLAIN Evidence
-============================
+IAMS Index EXPLAIN Evidence
+===========================
 
-Status: Actual MySQL EXPLAIN output recorded.
+Status: MySQL EXPLAIN output recorded; capture provenance is not included.
 MySQL Server: 8.0.43
 Database: iams_db
 Evidence captured: 2026-12-08
+
+The recorded information consists of the query text and EXPLAIN table output
+shown below. The capture method, connection details, table statistics, and
+other server settings are not included, so the plans cannot be independently
+reproduced from this file alone. The values are optimizer estimates, not
+execution timings; no performance improvement is measured or claimed.
 
 Index deployment context
 ------------------------
@@ -33,7 +39,7 @@ GROUP BY
     u.user_id,
     u.name;
 
-Actual EXPLAIN output
+Recorded EXPLAIN output
 | id | select_type | table      | type  | possible_keys                                             | key                                  | key_len | rows | filtered | Extra                     |
 |----|-------------|------------|-------|-----------------------------------------------------------|--------------------------------------|---------|------|----------|---------------------------|
 | 1  | SIMPLE      | assignment | index | ix_assignment_employee_id, ix_assignment_employee_return_asset | ix_assignment_employee_return_asset | 20      | 25   | 10       | Using where; Using index |
@@ -67,7 +73,7 @@ GROUP BY
     c.category_name,
     m.status;
 
-Actual EXPLAIN output
+Recorded EXPLAIN output
 | id | select_type | table | type  | possible_keys                                             | key                                  | key_len | ref              | rows | filtered | Extra                               |
 |----|-------------|-------|-------|-----------------------------------------------------------|--------------------------------------|---------|------------------|------|----------|-------------------------------------|
 | 1  | SIMPLE      | m     | index | ix_maintenance_asset_id, ix_maintenance_date_asset_status | ix_maintenance_date_asset_status | 33 | NULL | 20 | 100 | Using where; Using index; Using temporary |
@@ -82,7 +88,7 @@ Fields to inspect
 -----------------
 type, possible_keys, key, key_len, rows, filtered, Extra
 
-The actual EXPLAIN rows are recorded under each query above. The `key` fields
+The recorded EXPLAIN rows are listed under each query above. The `key` fields
 show the indexes selected for these captured plans. Row counts and filtered
 values are optimizer estimates, not measured execution times. No execution
 timing or performance improvement is claimed. EXPLAIN ANALYZE executes the

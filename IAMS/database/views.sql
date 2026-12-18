@@ -1,9 +1,10 @@
--- IAMS Day 21 reporting view.
+-- IAMS current asset assignment reporting view.
 USE `iams_db`;
 
 -- Output grain: one row per currently assigned asset.
 -- The assignment-to-asset/category/employee joins are many-to-one, and the
 -- active assignment uniqueness rule prevents multiple current rows per asset.
+-- One-time DDL: CREATE VIEW fails if this view name already exists.
 CREATE VIEW `vw_current_asset_assignments` AS
 SELECT
     a.`assignment_id`,

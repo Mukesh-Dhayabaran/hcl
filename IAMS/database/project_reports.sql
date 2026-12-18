@@ -1,4 +1,4 @@
--- IAMS Day 20 business reports for MySQL 8.
+-- IAMS business reports for MySQL 8.
 -- These SELECT statements are read-only; set the maintenance period before
 -- running the report script.
 
@@ -7,6 +7,8 @@
 -- categories that currently have no assets.
 -- Output grain: One row per category/status; a category with no assets has
 -- one row with a NULL status and an asset_count of zero.
+-- This reports only status values present in assets; it does not generate
+-- rows for every possible status/category combination.
 -- LEFT JOIN retains empty categories. COUNT(asset_id) ignores the NULL
 -- placeholder row from the join, while COUNT(*) would count it as one.
 SELECT
@@ -45,6 +47,8 @@ GROUP BY
 -- Purpose: Show request totals and the full status distribution for categories
 -- that have at least one pending request.
 -- Output grain: One row per category with pending requests.
+-- distinct_requesters counts employees across all request statuses in each
+-- returned category, not only employees with pending requests.
 -- Each request joins to one asset and one category. Do not filter status in
 -- WHERE, since that would remove approved and rejected requests from the totals.
 SELECT
@@ -74,6 +78,8 @@ HAVING SUM(CASE WHEN r.status = 'PENDING' THEN 1 ELSE 0 END) > 0;
 SET @report_start_date = '2024-01-01';
 SET @report_end_date = '2025-01-01';
 
+-- Set both session variables to the desired half-open [start, end) date range
+-- before running this report; the end date is exclusive.
 SELECT
     c.category_id,
     c.category_name,
@@ -97,6 +103,8 @@ GROUP BY
 -- 5. Software License Seat Utilization
 -- Purpose: Show purchased capacity, represented seat rows, assigned seats,
 -- and remaining capacity for each license.
+-- over_allocated is a defensive indicator; valid writes should be constrained
+-- by license capacity and seat uniqueness rules.
 -- Output grain: One row per license, including licenses without seat rows.
 -- LEFT JOIN preserves licenses with no seats. COUNT(column) ignores the
 -- unmatched NULL row, and COUNT(assigned_user_id) counts only assigned seats.

@@ -1,6 +1,7 @@
 package repository;
 
-import model.AssetRequest;
+import com.iams.domain.model.AssetRequest;
+import com.iams.repository.AssetRequestRepository;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -26,14 +27,14 @@ class AssetRequestRepositoryTest {
         AssetRequest saved = repository.save(request);
 
         assertSame(request, saved);
-        assertSame(request, repository.findById(1).orElseThrow());
+        assertSame(request, repository.findById(1L).orElseThrow());
     }
 
     @Test
     void findByIdReturnsEmptyForUnknownId() {
         AssetRequestRepository repository = new AssetRequestRepository();
 
-        Optional<AssetRequest> result = repository.findById(99);
+        Optional<AssetRequest> result = repository.findById(99L);
 
         assertTrue(result.isEmpty());
     }
@@ -55,11 +56,11 @@ class AssetRequestRepositoryTest {
         AssetRequestRepository repository = new AssetRequestRepository();
         AssetRequest request = request(1, "PENDING");
 
-        assertFalse(repository.existsById(1));
+        assertFalse(repository.existsById(1L));
 
         repository.save(request);
 
-        assertTrue(repository.existsById(1));
+        assertTrue(repository.existsById(1L));
     }
 
     @Test
@@ -67,10 +68,10 @@ class AssetRequestRepositoryTest {
         AssetRequestRepository repository = new AssetRequestRepository();
         repository.save(request(1, "PENDING"));
 
-        boolean deleted = repository.deleteById(1);
+        boolean deleted = repository.deleteById(1L);
 
         assertTrue(deleted);
-        assertFalse(repository.existsById(1));
+        assertFalse(repository.existsById(1L));
         assertTrue(repository.findAll().isEmpty());
     }
 
@@ -78,7 +79,7 @@ class AssetRequestRepositoryTest {
     void deleteByIdReturnsFalseForUnknownId() {
         AssetRequestRepository repository = new AssetRequestRepository();
 
-        assertFalse(repository.deleteById(99));
+        assertFalse(repository.deleteById(99L));
     }
 
     @Test
@@ -91,7 +92,7 @@ class AssetRequestRepositoryTest {
         AssetRequest saved = repository.save(replacement);
 
         assertSame(replacement, saved);
-        assertSame(replacement, repository.findById(1).orElseThrow());
+        assertSame(replacement, repository.findById(1L).orElseThrow());
         assertEquals(List.of(replacement), repository.findAll());
     }
 
@@ -107,13 +108,18 @@ class AssetRequestRepositoryTest {
         assertEquals("Asset request cannot be null", exception.getMessage());
     }
 
-    private static AssetRequest request(int requestId, String status) {
-        return new AssetRequest(
+    private static AssetRequest request(long requestId, String status) {
+        return AssetRequest.restoreLegacy(
                 requestId,
-                100 + requestId,
-                200 + requestId,
+                100L + requestId,
+                Math.toIntExact(200L + requestId),
                 REQUEST_DATE,
-                status
+                null,
+                null,
+                AssetRequest.Status.valueOf(status),
+                null,
+                null,
+                null
         );
     }
 }

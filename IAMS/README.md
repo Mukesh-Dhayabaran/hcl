@@ -5,9 +5,9 @@ JFS-55
 IT Operations
 
 ## Description
-The IT Asset Management System is used to manage an organisation's hardware and software assets throughout their lifecycle.
+The IT Asset Management System is a Java console application for managing an organisation's hardware and software assets. The application currently uses in-memory Java collections; the SQL files in `database/` describe a proposed relational design and are not connected to the Java persistence layer.
 
-The system supports asset registration, employee requests, asset assignment and return, maintenance tracking, software licence management, warranty tracking, depreciation reports, and disposal records.
+The Java application supports asset registration, employee requests, asset assignment and return, maintenance tracking, software licence management, warranty tracking, and depreciation reports.
 
 ## User Roles
 
@@ -24,7 +24,6 @@ The system supports asset registration, employee requests, asset assignment and 
 - Software licence tracking
 - Maintenance history
 - Depreciation reports
-- Asset disposal
 
 
 ### Collection Usage
@@ -46,6 +45,16 @@ The system uses Java Collections Framework interfaces to manage assets, assignme
 The asset registry and related records are maintained using collection interfaces, allowing implementation choices to change without modifying the variable declarations.
 
 The request queue tracks pending requests, while the request map supports lookup by request ID. The IT Asset Manager can select a specific request for approval or rejection; processing is therefore not restricted to strict FIFO order.
+
+## Proposed relational database design
+
+The SQL files in `database/` describe a proposed relational model and are not connected to the Java application's in-memory collections. For a fresh database, run `database/schema.sql` and then `database/seed.sql`. **Warning:** `schema.sql` drops and recreates the ten workbook tables, deleting their existing data; do not run it against a database whose data must be retained.
+
+`database/project_reports.sql` contains five read-only reports. Set `@report_start_date` and `@report_end_date` in the same MySQL session before running the maintenance report; its interval includes the start date and excludes the end date. `database/views.sql` creates `vw_current_asset_assignments`; its `CREATE VIEW` statement fails if that view already exists. `database/constraints.sql` is a companion reference only; executable constraints and triggers are maintained in `schema.sql`.
+
+For an existing database, inspect `SHOW INDEX` output and compare index names and column order before applying `database/migrations/001_add_reporting_indexes.sql`. The migration is not safe to rerun when either index already exists. `database/explain_evidence.txt` records EXPLAIN output and optimizer estimates; it does not report execution timings or measured performance improvements.
+
+The proposed schema includes disposal records, but the Java application does not implement a disposal workflow. The database schema also does not enforce cross-table disposal lifecycle consistency.
 
 ### Verification
 

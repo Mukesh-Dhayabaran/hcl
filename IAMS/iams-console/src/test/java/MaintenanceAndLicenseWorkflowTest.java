@@ -5,6 +5,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import com.iams.console.AssetManagementMenu;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 

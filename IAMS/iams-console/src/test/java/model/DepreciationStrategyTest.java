@@ -1,5 +1,7 @@
 package model;
 
+import com.iams.domain.model.StraightLineDepreciation;
+import com.iams.domain.model.WrittenDownValueDepreciation;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

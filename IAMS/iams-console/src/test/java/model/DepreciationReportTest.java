@@ -1,5 +1,9 @@
 package model;
 
+import com.iams.domain.model.DepreciationReport;
+import com.iams.domain.model.DepreciationStrategy;
+import com.iams.domain.model.StraightLineDepreciation;
+import com.iams.domain.model.WrittenDownValueDepreciation;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -13,7 +17,7 @@ class DepreciationReportTest {
     @Test
     void defaultConstructorUsesStraightLineStrategy() {
         DepreciationReport report = new DepreciationReport(
-                1, 50_000, 5_000, 5, 2
+                1L, 50_000, 5_000, 5, 2
         );
 
         assertEquals(9_000, report.getAnnualDepreciation(), DELTA);
@@ -24,7 +28,7 @@ class DepreciationReportTest {
     @Test
     void explicitWrittenDownValueStrategyIsUsed() {
         DepreciationReport report = new DepreciationReport(
-                1,
+                1L,
                 50_000,
                 5_000,
                 5,
@@ -44,7 +48,7 @@ class DepreciationReportTest {
     void recordAccessorsAndCompatibilityGettersExposeComponents() {
         DepreciationStrategy strategy = new StraightLineDepreciation();
         DepreciationReport report = new DepreciationReport(
-                7, 50_000, 5_000, 5, 2, strategy
+                7L, 50_000, 5_000, 5, 2, strategy
         );
 
         assertEquals(7, report.assetId());
@@ -64,10 +68,10 @@ class DepreciationReportTest {
     void recordUsesValueBasedEqualityForEqualComponents() {
         DepreciationStrategy strategy = new StraightLineDepreciation();
         DepreciationReport first = new DepreciationReport(
-                1, 50_000, 5_000, 5, 2, strategy
+                1L, 50_000, 5_000, 5, 2, strategy
         );
         DepreciationReport second = new DepreciationReport(
-                1, 50_000, 5_000, 5, 2, strategy
+                1L, 50_000, 5_000, 5, 2, strategy
         );
 
         assertEquals(first, second);
@@ -75,7 +79,7 @@ class DepreciationReportTest {
         assertNotEquals(
                 first,
                 new DepreciationReport(
-                        1, 50_000, 5_000, 5, 2,
+                        1L, 50_000, 5_000, 5, 2,
                         new StraightLineDepreciation()
                 )
         );
@@ -85,32 +89,32 @@ class DepreciationReportTest {
     void constructorRejectsInvalidInputs() {
         assertValidationFailure(
                 "Purchase cost must be greater than zero.",
-                () -> new DepreciationReport(1, 0, 5_000, 5, 1)
+                () -> new DepreciationReport(1L, 0, 5_000, 5, 1)
         );
         assertValidationFailure(
                 "Purchase cost must be greater than zero.",
-                () -> new DepreciationReport(1, Double.NaN, 5_000, 5, 1)
+                () -> new DepreciationReport(1L, Double.NaN, 5_000, 5, 1)
         );
         assertValidationFailure(
                 "Residual value must be between zero and purchase cost.",
-                () -> new DepreciationReport(1, 50_000, -1, 5, 1)
+                () -> new DepreciationReport(1L, 50_000, -1, 5, 1)
         );
         assertValidationFailure(
                 "Residual value must be between zero and purchase cost.",
-                () -> new DepreciationReport(1, 50_000, 60_000, 5, 1)
+                () -> new DepreciationReport(1L, 50_000, 60_000, 5, 1)
         );
         assertValidationFailure(
                 "Useful life must be greater than zero.",
-                () -> new DepreciationReport(1, 50_000, 5_000, 0, 1)
+                () -> new DepreciationReport(1L, 50_000, 5_000, 0, 1)
         );
         assertValidationFailure(
                 "Elapsed years cannot be negative.",
-                () -> new DepreciationReport(1, 50_000, 5_000, 5, -1)
+                () -> new DepreciationReport(1L, 50_000, 5_000, 5, -1)
         );
         assertValidationFailure(
                 "Depreciation strategy cannot be null.",
                 () -> new DepreciationReport(
-                        1, 50_000, 5_000, 5, 1, null
+                        1L, 50_000, 5_000, 5, 1, null
                 )
         );
     }

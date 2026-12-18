@@ -1,5 +1,6 @@
 package model;
 
+import com.iams.domain.model.Warranty;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
@@ -83,7 +84,7 @@ class WarrantyTest {
         Warranty warranty = warranty(7, 42, expiryDate);
 
         assertEquals(7, warranty.getWarrantyId());
-        assertEquals(42, warranty.getAssetId());
+        assertEquals(42L, warranty.getAssetId());
         assertEquals(expiryDate, warranty.getExpiryDate());
     }
 
@@ -91,7 +92,7 @@ class WarrantyTest {
     void constructorRejectsNullExpiryDate() {
         assertThrows(
                 NullPointerException.class,
-                () -> new Warranty(1, 101, null, FIXED_CLOCK)
+                () -> new Warranty(1, 101L, null, FIXED_CLOCK)
         );
     }
 
@@ -99,7 +100,7 @@ class WarrantyTest {
     void constructorRejectsNullClock() {
         assertThrows(
                 NullPointerException.class,
-                () -> new Warranty(1, 101, TODAY, null)
+                () -> new Warranty(1, 101L, TODAY, null)
         );
     }
 
@@ -107,8 +108,10 @@ class WarrantyTest {
         return warranty(1, 101, expiryDate);
     }
 
-    private static Warranty warranty(int warrantyId, int assetId,
+    private static Warranty warranty(int warrantyId, long assetId,
                                      LocalDate expiryDate) {
-        return new Warranty(warrantyId, assetId, expiryDate, FIXED_CLOCK);
+        return new Warranty(
+                warrantyId, Long.valueOf(assetId), expiryDate, FIXED_CLOCK
+        );
     }
 }
