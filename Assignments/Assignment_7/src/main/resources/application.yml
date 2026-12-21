@@ -1,0 +1,26 @@
+spring:
+  application:
+    name: assignment-7
+  datasource:
+    url: jdbc:h2:mem:assignment7;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  h2:
+    console:
+      enabled: false
+      path: /h2-console
+
+server:
+  port: 8080
+
+app:
+  jwt:
+    # Required Base64-encoded key; provide via environment, never commit it.
+    secret: ${APP_JWT_SECRET}
+    expiration-seconds: 3600
+
