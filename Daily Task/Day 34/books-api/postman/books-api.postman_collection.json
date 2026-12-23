@@ -1,0 +1,299 @@
+{
+  "info": {
+    "_postman_id": "707353f9-d2bd-43c9-a842-8ea9183c1a95",
+    "name": "Day 28 - School Library Books API",
+    "description": "CRUD, query-param search, 201 + Location on create, 204 on delete, and 404 verification.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "52326012",
+    "_collection_link": "https://go.postman.co/collection/52326012-707353f9-d2bd-43c9-a842-8ea9183c1a95?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "1. Get All Books (200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200 OK\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}",
+          "host": [
+            "{{baseUrl}}"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "2. Search Books by Query Params (200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200 OK\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test(\"Returns matching available books\", function () {",
+              "    const jsonData = pm.response.json();",
+              "    pm.expect(jsonData.length).to.be.above(0);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}?category=Software Engineering&available=true",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "query": [
+            {
+              "key": "category",
+              "value": "Software Engineering"
+            },
+            {
+              "key": "available",
+              "value": "true"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "3. Create Book (201 Created + Location Header)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 201 Created\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "pm.test(\"Location header is present\", function () {",
+              "    pm.response.to.have.header(\"Location\");",
+              "});",
+              "const body = pm.response.json();",
+              "pm.collectionVariables.set(\"createdBookId\", body.id);"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"isbn\": \"978-0596009205\",\n  \"title\": \"Head First Design Patterns\",\n  \"author\": \"Eric Freeman\",\n  \"category\": \"Software Architecture\",\n  \"availableCopies\": 6\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}",
+          "host": [
+            "{{baseUrl}}"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "4. Get Created Book by ID (200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200 OK\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/{{createdBookId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "{{createdBookId}}"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "5. Full Update Book via PUT (200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200 OK\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"isbn\": \"978-0596009205\",\n  \"title\": \"Head First Design Patterns (2nd Edition)\",\n  \"author\": \"Eric Freeman & Elisabeth Robson\",\n  \"category\": \"Software Architecture\",\n  \"availableCopies\": 8\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/{{createdBookId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "{{createdBookId}}"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "6. Partial Update Copies via PATCH (200 OK)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200 OK\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"availableCopies\": 3\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/{{createdBookId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "{{createdBookId}}"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "7. Delete Book (204 No Content)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 204 No Content\", function () {",
+              "    pm.response.to.have.status(204);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/{{createdBookId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "{{createdBookId}}"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "8. Verify Deleted Book Returns 404 Not Found",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 404 Not Found\", function () {",
+              "    pm.response.to.have.status(404);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/{{createdBookId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "{{createdBookId}}"
+          ]
+        }
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/api/v1/books"
+    },
+    {
+      "key": "createdBookId",
+      "value": "5"
+    }
+  ]
+}
