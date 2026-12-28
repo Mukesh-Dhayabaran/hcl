@@ -11,11 +11,15 @@ import com.iams.domain.model.SoftwareLicense;
 import com.iams.domain.model.Warranty;
 import com.iams.repository.CrudRepository;
 import com.iams.repository.InMemoryRepository;
+import com.iams.application.port.WorkflowCoordinator;
 import com.iams.infrastructure.csv.AssetCsvLoader;
 import com.iams.infrastructure.inmemory.InMemoryAssetRequestRepository;
 import com.iams.infrastructure.inmemory.InMemoryAssetRepository;
+import com.iams.infrastructure.inmemory.InMemoryAssignmentRepository;
 import com.iams.infrastructure.inmemory.InMemoryEmployeeRepository;
+import com.iams.infrastructure.inmemory.InMemoryWorkflowCoordinator;
 import com.iams.service.AssetRequestService;
+import com.iams.service.AssignmentService;
 
 public final class AssetManagementApplication {
 
@@ -36,11 +40,15 @@ public final class AssetManagementApplication {
             return;
         }
 
-        CrudRepository<Assignment, Integer> assignmentRepository =
-                new InMemoryRepository<>(Assignment::getId);
+        InMemoryAssignmentRepository assignmentRepository =
+                new InMemoryAssignmentRepository();
 
         InMemoryAssetRequestRepository requestRepository =
                 new InMemoryAssetRequestRepository();
+        InMemoryEmployeeRepository employeeRepository =
+                new InMemoryEmployeeRepository();
+        WorkflowCoordinator workflowCoordinator =
+                new InMemoryWorkflowCoordinator();
 
         CrudRepository<Maintenance, Integer> maintenanceRepository =
                 new InMemoryRepository<>(Maintenance::getMaintenanceId);
@@ -54,6 +62,21 @@ public final class AssetManagementApplication {
         CrudRepository<DepreciationReport, Long> depreciationRepository =
                 new InMemoryRepository<>(DepreciationReport::getAssetId);
 
+        AssetRequestService assetRequestService = new AssetRequestService(
+                assetRepository,
+                requestRepository,
+                assignmentRepository,
+                employeeRepository,
+                java.time.Clock.systemDefaultZone(),
+                workflowCoordinator
+        );
+        AssignmentService assignmentService = new AssignmentService(
+                assetRepository,
+                employeeRepository,
+                assignmentRepository,
+                workflowCoordinator
+        );
+
         AssetManagementMenu menu = new AssetManagementMenu(
                 assetRepository,
                 assignmentRepository,
@@ -62,11 +85,8 @@ public final class AssetManagementApplication {
                 licenseRepository,
                 warrantyRepository,
                 depreciationRepository,
-                new AssetRequestService(
-                        assetRepository,
-                        requestRepository,
-                        new InMemoryEmployeeRepository()
-                )
+                assetRequestService,
+                assignmentService
         );
         menu.run(scanner);
     }

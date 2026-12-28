@@ -8,9 +8,9 @@ import java.util.Map;
 import java.util.ArrayDeque;
 import java.util.Queue;
 import java.util.Comparator;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import java.time.LocalDate;
-import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import com.iams.domain.model.Asset;
 import com.iams.domain.model.Assignment;
@@ -20,6 +20,9 @@ import com.iams.domain.model.SoftwareLicense;
 import com.iams.domain.model.Warranty;
 import com.iams.domain.model.DepreciationReport;
 import com.iams.exception.AssetRequestNotFoundException;
+import com.iams.exception.AssetRequestConflictException;
+import com.iams.exception.AssetNotFoundException;
+import com.iams.exception.AssignmentConflictException;
 import com.iams.repository.CrudRepository;
 import com.iams.exception.ValidationException;
 import com.iams.exception.DuplicateAssetException;
@@ -27,12 +30,14 @@ import com.iams.diagnostic.AssetAvailabilityConsistencyDiagnostic;
 import com.iams.application.port.AssetRepository;
 import com.iams.infrastructure.inmemory.InMemoryAssetCategoryRepository;
 import com.iams.service.AssetRequestService;
+import com.iams.service.AssignmentService;
 import com.iams.service.AssetService;
 
 public class AssetManagementMenu {
 
     private final AssetService assetService;
     private final AssetRequestService assetRequestService;
+    private final AssignmentService assignmentService;
     private final CrudRepository<Assignment, Integer> assignmentRepository;
     private final CrudRepository<AssetRequest, Long> requestRepository;
     private final CrudRepository<Maintenance, Integer> maintenanceRepository;
@@ -51,7 +56,6 @@ public class AssetManagementMenu {
     private final Map<Integer, SoftwareLicense> licensesById = new HashMap<>();
     private final List<Warranty> warranties = new ArrayList<>();
     private final Map<Long, DepreciationReport> depreciationDetails = new HashMap<>();
-    private long nextAssignmentId;
     private long nextRequestId;
     private long nextMaintenanceId;
     private long nextLicenseId;
@@ -64,33 +68,18 @@ public class AssetManagementMenu {
             CrudRepository<Maintenance, Integer> maintenanceRepository,
             CrudRepository<SoftwareLicense, Integer> licenseRepository,
             CrudRepository<Warranty, Integer> warrantyRepository,
-            CrudRepository<DepreciationReport, Long> depreciationRepository) {
-        this(
-                assetRepository,
-                assignmentRepository,
-                requestRepository,
-                maintenanceRepository,
-                licenseRepository,
-                warrantyRepository,
-                depreciationRepository,
-                null
-        );
-    }
-
-    public AssetManagementMenu(
-            AssetRepository assetRepository,
-            CrudRepository<Assignment, Integer> assignmentRepository,
-            CrudRepository<AssetRequest, Long> requestRepository,
-            CrudRepository<Maintenance, Integer> maintenanceRepository,
-            CrudRepository<SoftwareLicense, Integer> licenseRepository,
-            CrudRepository<Warranty, Integer> warrantyRepository,
             CrudRepository<DepreciationReport, Long> depreciationRepository,
-            AssetRequestService assetRequestService) {
+            AssetRequestService assetRequestService,
+            AssignmentService assignmentService) {
         this.assetService = new AssetService(
                 assetRepository,
                 new InMemoryAssetCategoryRepository()
         );
         this.assetRequestService = assetRequestService;
+        this.assignmentService = Objects.requireNonNull(
+                assignmentService,
+                "Assignment service cannot be null"
+        );
         this.assignmentRepository = assignmentRepository;
         this.requestRepository = requestRepository;
         this.maintenanceRepository = maintenanceRepository;
@@ -114,13 +103,6 @@ public class AssetManagementMenu {
             }
 
         }
-        nextAssignmentId = nextIdAfterHighest(
-                existingAssignments.stream()
-                        .mapToLong(Assignment::getAssignmentId)
-                        .max()
-                        .orElse(0L)
-        );
-
         List<AssetRequest> existingRequests = requestRepository.findAll();
         for (AssetRequest request : existingRequests) {
             requestsById.put(request.getRequestId(), request);
@@ -208,7 +190,7 @@ public class AssetManagementMenu {
     private static Integer readDecisionManagerId(Scanner scanner) {
         System.out.println(
                 "This console does not authenticate users; the manager ID "
-                        + "will be recorded for audit attribution only."
+                        + "is role-checked but does not prove caller identity."
         );
         System.out.print("Enter manager ID to record: ");
         try {
@@ -476,29 +458,23 @@ public class AssetManagementMenu {
                         }
 
 
-                        int assignmentId;
+                        Assignment assignment;
                         try {
-                            assignmentId = checkedNextId(
-                                    nextAssignmentId, "assignment"
+                            assignment = assignmentService.assignAsset(
+                                    assetId,
+                                    employeeId
                             );
-                        } catch (IllegalStateException e) {
-                            System.out.println(e.getMessage());
+                        } catch (AssetNotFoundException
+                                 | AssignmentConflictException
+                                 | ValidationException
+                                 | IllegalStateException e) {
+                            System.out.println("Error: " + e.getMessage());
                             break;
                         }
 
-                        Assignment assignment = new Assignment(
-                                assignmentId,
-                                assetId,
-                                employeeId,
-                                LocalDate.now(),
-                                null
-                        );
-
-                        assignmentRepository.save(assignment);
                         assignments.add(assignment);
                         activeAssignmentsByAssetId.put(assetId, assignment);
-                        nextAssignmentId++;
-                        selectedAsset.setStatus("ASSIGNED");
+                        selectedAsset = refreshAssetSnapshot(assetId);
 
 
                         System.out.println("Asset assigned successfully!");
@@ -534,13 +510,27 @@ public class AssetManagementMenu {
                             break;
                         }
 
-                        activeAssignment.setReturnDate(LocalDate.now());
+                        Assignment returnedAssignment;
+                        try {
+                            returnedAssignment = assignmentService.returnAsset(
+                                    activeAssignment.getAssignmentId()
+                            );
+                        } catch (AssetNotFoundException
+                                 | AssignmentConflictException
+                                 | ValidationException
+                                 | IllegalStateException e) {
+                            System.out.println("Error: " + e.getMessage());
+                            break;
+                        }
+
+                        replaceAssignmentSnapshot(returnedAssignment);
                         activeAssignmentsByAssetId.remove(assetId);
-                        selectedAsset.setStatus("AVAILABLE");
+                        selectedAsset = refreshAssetSnapshot(assetId);
 
                         System.out.println("Asset returned successfully!");
                         System.out.println("Asset: " + selectedAsset.getAssetName());
-                        System.out.println("Return Date: " + activeAssignment.getReturnDate());
+                        System.out.println("Return Date: "
+                                + returnedAssignment.getReturnDate());
 
                     } else if (actionInput.equals("0")) {
                         System.out.println("Returning to main menu.");
@@ -1460,8 +1450,15 @@ public class AssetManagementMenu {
                     }
 
                     if (request.getStatus() != AssetRequest.Status.PENDING
-                            || !pendingRequests.contains(request)) {
+                            || pendingRequests.stream().noneMatch(pending ->
+                            pending.getRequestId().equals(requestId))) {
                         System.out.println("This request is no longer pending.");
+                        break;
+                    }
+                    if (assetRequestService == null) {
+                        System.out.println(
+                                "Asset request decision service is not configured."
+                        );
                         break;
                     }
 
@@ -1490,17 +1487,21 @@ public class AssetManagementMenu {
                         System.out.print("Enter rejection reason: ");
                         String rejectionReason = scanner.nextLine();
                         try {
-                            request.reject(
+                            request = assetRequestService.rejectRequest(
+                                    requestId,
                                     managerId,
-                                    Instant.now(),
                                     rejectionReason
                             );
-                        } catch (IllegalArgumentException
+                        } catch (AssetRequestNotFoundException
+                                 | AssetRequestConflictException
+                                 | ValidationException
                                  | IllegalStateException e) {
                             System.out.println("Error: " + e.getMessage());
                             break;
                         }
-                        pendingRequests.remove(request);
+                        requestsById.put(request.getRequestId(), request);
+                        pendingRequests.removeIf(pending ->
+                                requestId == pending.getRequestId());
 
                         System.out.println("Request rejected successfully.");
                         System.out.println("Request ID: " + request.getRequestId());
@@ -1518,56 +1519,38 @@ public class AssetManagementMenu {
                         break;
                     }
 
-                    // Approval requires the requested asset to exist and be available.
-                    Asset selectedAsset =
-                            assetsById.get(request.getAssetId());
-
-                    if (selectedAsset == null) {
-                        System.out.println("Requested asset no longer exists.");
-                        break;
-                    }
-
-                    if (activeAssignmentsByAssetId.containsKey(request.getAssetId())) {
-                        System.out.println(
-                                "Requested asset already has an active assignment."
-                        );
-                        System.out.println("Request remains pending.");
-                        break;
-                    }
-
-                    if (!"AVAILABLE".equals(selectedAsset.getStatus())) {
-                        System.out.println("Requested asset is not available.");
-                        System.out.println("Request remains pending.");
-                        break;
-                    }
-
-                    // Create the assignment only after all checks succeed.
-
-                    int assignmentId;
                     try {
-                        assignmentId = checkedNextId(
-                                nextAssignmentId, "assignment"
+                        request = assetRequestService.approveRequest(
+                                requestId,
+                                managerId
                         );
-                    } catch (IllegalStateException e) {
-                        System.out.println(e.getMessage());
+                    } catch (AssetRequestConflictException e) {
+                        System.out.println("Error: " + e.getMessage());
+                        System.out.println("Request remains pending.");
+                        break;
+                    } catch (AssetNotFoundException
+                             | AssetRequestNotFoundException
+                             | ValidationException
+                             | IllegalStateException e) {
+                        System.out.println("Error: " + e.getMessage());
                         break;
                     }
 
-                    Assignment assignment = new Assignment(
-                            assignmentId,
-                            request.getAssetId(),
-                            request.getEmployeeId(),
-                            LocalDate.now(),
-                            null
-                    );
-
-                    assignmentRepository.save(assignment);
+                    Asset selectedAsset = assetsById.get(request.getAssetId());
+                    Long approvedRequestId = request.getRequestId();
+                    Assignment assignment = assignmentRepository.findAll()
+                            .stream()
+                            .filter(candidate -> approvedRequestId
+                                    .equals(candidate.getAssetRequestId()))
+                            .findFirst()
+                            .orElseThrow(() -> new IllegalStateException(
+                                    "Approved request has no linked assignment."
+                            ));
                     assignments.add(assignment);
                     activeAssignmentsByAssetId.put(request.getAssetId(), assignment);
-                    nextAssignmentId++;
-                    selectedAsset.setStatus("ASSIGNED");
-                    request.approve(managerId, Instant.now());
-                    pendingRequests.remove(request);
+                    requestsById.put(approvedRequestId, request);
+                    pendingRequests.removeIf(pending ->
+                            approvedRequestId.equals(pending.getRequestId()));
 
 
                     System.out.println("\nRequest approved successfully!");
@@ -1606,6 +1589,30 @@ public class AssetManagementMenu {
         } while (choice != 0);
 
         scanner.close();
+    }
+
+    private Asset refreshAssetSnapshot(Long assetId) {
+        Asset refreshed = assetService.getAsset(assetId);
+        assetsById.put(assetId, refreshed);
+        for (int index = 0; index < assets.size(); index++) {
+            if (assetId.equals(assets.get(index).getId())) {
+                assets.set(index, refreshed);
+                return refreshed;
+            }
+        }
+        assets.add(refreshed);
+        return refreshed;
+    }
+
+    private void replaceAssignmentSnapshot(Assignment assignment) {
+        for (int index = 0; index < assignments.size(); index++) {
+            if (assignments.get(index).getAssignmentId()
+                    == assignment.getAssignmentId()) {
+                assignments.set(index, assignment);
+                return;
+            }
+        }
+        assignments.add(assignment);
     }
 
     static void displayAssetAvailabilityConsistencyDiagnostic(

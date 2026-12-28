@@ -10,9 +10,20 @@ public class Assignment extends BaseEntity {
     private int employeeId;
     private LocalDate assignmentDate;
     private LocalDate returnDate;
+    private Long assetRequestId;
 
     public Assignment(int assignmentId, Long assetId, int employeeId,
                       LocalDate assignmentDate, LocalDate returnDate) {
+        this(assignmentId, assetId, employeeId, assignmentDate, returnDate, null);
+    }
+
+    public Assignment(
+            int assignmentId,
+            Long assetId,
+            int employeeId,
+            LocalDate assignmentDate,
+            LocalDate returnDate,
+            Long assetRequestId) {
         super(assignmentId);
         this.assetId = Objects.requireNonNull(
                 assetId,
@@ -21,6 +32,7 @@ public class Assignment extends BaseEntity {
         this.employeeId = employeeId;
         this.assignmentDate = assignmentDate;
         this.returnDate = returnDate;
+        this.assetRequestId = assetRequestId;
     }
 
     public int getAssignmentId() {
@@ -41,6 +53,10 @@ public class Assignment extends BaseEntity {
 
     public LocalDate getReturnDate() {
         return returnDate;
+    }
+
+    public Long getAssetRequestId() {
+        return assetRequestId;
     }
 
     public void setReturnDate(LocalDate returnDate) {

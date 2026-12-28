@@ -17,7 +17,7 @@ public interface SpringDataAssetRepository
 
     boolean existsByAssetTag(String assetTag);
 
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             update AssetEntity asset
                set asset.status = 'ASSIGNED'
@@ -26,7 +26,7 @@ public interface SpringDataAssetRepository
             """)
     int claimIfAvailable(@Param("id") Long id);
 
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             update AssetEntity asset
                set asset.status = 'AVAILABLE'
@@ -35,7 +35,7 @@ public interface SpringDataAssetRepository
             """)
     int makeAvailableIfAssigned(@Param("id") Long id);
 
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             update AssetEntity asset
                set asset.status = 'MAINTENANCE'
@@ -44,7 +44,7 @@ public interface SpringDataAssetRepository
             """)
     int markForMaintenanceIfAvailable(@Param("id") Long id);
 
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             update AssetEntity asset
                set asset.status = 'AVAILABLE'

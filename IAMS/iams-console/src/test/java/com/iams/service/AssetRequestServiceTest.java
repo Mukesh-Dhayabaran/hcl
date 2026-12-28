@@ -3,12 +3,17 @@ package com.iams.service;
 import com.iams.application.port.AssetRepository;
 import com.iams.application.pagination.AssetPageRequest;
 import com.iams.application.pagination.AssetPageResult;
+import com.iams.application.port.AssignmentDraft;
+import com.iams.application.port.AssignmentRepository;
 import com.iams.application.port.AssetRequestRepository;
 import com.iams.application.port.UserRoleLookup;
 import com.iams.domain.model.Asset;
 import com.iams.infrastructure.inmemory.InMemoryAssetRepository;
+import com.iams.infrastructure.inmemory.InMemoryAssignmentRepository;
 import com.iams.infrastructure.inmemory.InMemoryAssetRequestRepository;
+import com.iams.infrastructure.inmemory.InMemoryWorkflowCoordinator;
 import com.iams.domain.model.AssetRequest;
+import com.iams.domain.model.Assignment;
 import com.iams.exception.AssetNotFoundException;
 import com.iams.exception.AssetRequestConflictException;
 import com.iams.exception.AssetRequestNotFoundException;
@@ -25,11 +30,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AssetRequestServiceTest {
 
@@ -39,6 +49,10 @@ class AssetRequestServiceTest {
 
     private final TestAssetRepository assets = new TestAssetRepository();
     private final TestRequestRepository requests = new TestRequestRepository();
+    private final InMemoryAssignmentRepository assignments =
+            new InMemoryAssignmentRepository();
+    private final InMemoryWorkflowCoordinator coordinator =
+            new InMemoryWorkflowCoordinator();
     private final Map<Integer, UserRoleLookup.Role> roles = new LinkedHashMap<>();
     private AssetRequestService service;
 
@@ -49,14 +63,18 @@ class AssetRequestServiceTest {
                 new Asset(12L, "REQ-012", "Laptop", "Laptop", "AVAILABLE")
         );
         roles.put(7, UserRoleLookup.Role.EMPLOYEE);
+        roles.put(100, UserRoleLookup.Role.ADMIN);
+        roles.put(200, UserRoleLookup.Role.IT_ASSET_MANAGER);
         service = new AssetRequestService(
                 assets,
                 requests,
+                assignments,
                 userId -> Optional.ofNullable(roles.get(userId)),
                 Clock.fixed(
                         Instant.parse("2026-12-17T12:00:00Z"),
                         ZoneOffset.UTC
-                )
+                ),
+                coordinator
         );
     }
 
@@ -135,6 +153,7 @@ class AssetRequestServiceTest {
         AssetRequestService idlessService = new AssetRequestService(
                 assets,
                 idGeneratingRequests,
+                new InMemoryAssignmentRepository(),
                 userId -> Optional.of(UserRoleLookup.Role.EMPLOYEE),
                 Clock.fixed(
                         Instant.parse("2026-12-17T12:00:00Z"),
@@ -181,6 +200,199 @@ class AssetRequestServiceTest {
                 AssetRequestNotFoundException.class,
                 () -> service.findById(999L)
         );
+    }
+
+    @Test
+    void approvalRecordsDecisionAndCreatesRequestLinkedAssignment() {
+        AssetRequest submitted = submit(31L, 7, 12L);
+
+        AssetRequest approved = service.approveRequest(31L, 200);
+
+        assertEquals(AssetRequest.Status.APPROVED, approved.getStatus());
+        assertEquals(200, approved.getDecisionManagerId());
+        assertEquals(Instant.parse("2026-12-17T12:00:00Z"),
+                approved.getDecisionAt());
+        assertEquals(AssetRequest.Status.PENDING, submitted.getStatus());
+        assertEquals(AssetRequest.Status.APPROVED,
+                service.findById(31L).getStatus());
+        Assignment assignment = assignments.findById(1).orElseThrow();
+        assertEquals(12L, assignment.getAssetId());
+        assertEquals(7, assignment.getEmployeeId());
+        assertEquals(31L, assignment.getAssetRequestId());
+        assertEquals(Asset.STATUS_ASSIGNED, assets.assets.get(12L).getStatus());
+    }
+
+    @Test
+    void rejectionRecordsReasonWithoutCreatingAssignmentOrChangingAsset() {
+        submit(32L, 7, 12L);
+
+        AssetRequest rejected = service.rejectRequest(
+                32L, 200, "Not required this quarter"
+        );
+
+        assertEquals(AssetRequest.Status.REJECTED, rejected.getStatus());
+        assertEquals(200, rejected.getDecisionManagerId());
+        assertEquals(Instant.parse("2026-12-17T12:00:00Z"),
+                rejected.getDecisionAt());
+        assertEquals("Not required this quarter", rejected.getRejectionReason());
+        assertTrue(assignments.findAll().isEmpty());
+        assertEquals(Asset.STATUS_AVAILABLE, assets.assets.get(12L).getStatus());
+    }
+
+    @Test
+    void decisionsRejectUnknownRequestUnknownManagerAndUnauthorizedRoles() {
+        assertThrows(AssetRequestNotFoundException.class,
+                () -> service.approveRequest(999L, 200));
+
+        submit(33L, 7, 12L);
+        assertThrows(ValidationException.class,
+                () -> service.approveRequest(33L, 999));
+        assertThrows(ValidationException.class,
+                () -> service.approveRequest(33L, 7));
+        assertThrows(ValidationException.class,
+                () -> service.rejectRequest(33L, 100, "Not approved"));
+        assertThrows(ValidationException.class,
+                () -> service.rejectRequest(33L, 200, " "));
+        assertEquals(AssetRequest.Status.PENDING, service.findById(33L).getStatus());
+        assertTrue(assignments.findAll().isEmpty());
+    }
+
+    @Test
+    void decisionsRejectAlreadyDecidedRequestsAndUnavailableAssets() {
+        submit(34L, 7, 12L);
+        service.rejectRequest(34L, 200, "No longer needed");
+        assertThrows(AssetRequestConflictException.class,
+                () -> service.approveRequest(34L, 200));
+
+        AssetRequest unavailableRequest = submit(35L, 7, 12L);
+        assets.assets.get(12L).setStatus(Asset.STATUS_ASSIGNED);
+        assertThrows(AssetRequestConflictException.class,
+                () -> service.approveRequest(35L, 200));
+        assertEquals(AssetRequest.Status.PENDING,
+                service.findById(unavailableRequest.getRequestId()).getStatus());
+        assertTrue(assignments.findAll().isEmpty());
+    }
+
+    @Test
+    void failedAssignmentCreationRestoresRequestAndAssetState() {
+        AssetRequest request = submit(36L, 7, 12L);
+        AssignmentRepository failingAssignments =
+                new FailingCreateAssignmentRepository();
+        AssetRequestService failingService = new AssetRequestService(
+                assets,
+                requests,
+                failingAssignments,
+                userId -> Optional.ofNullable(roles.get(userId)),
+                Clock.fixed(
+                        Instant.parse("2026-12-17T12:00:00Z"),
+                        ZoneOffset.UTC
+                ),
+                coordinator
+        );
+
+        assertThrows(IllegalStateException.class,
+                () -> failingService.approveRequest(36L, 200));
+
+        assertEquals(AssetRequest.Status.PENDING,
+                failingService.findById(request.getRequestId()).getStatus());
+        assertEquals(Asset.STATUS_AVAILABLE, assets.assets.get(12L).getStatus());
+        assertTrue(assignments.findAll().isEmpty());
+    }
+
+    @Test
+    void failedDecisionPersistenceRestoresRequestAndAssetState() {
+        AssetRequest request = submit(37L, 7, 12L);
+        AssetRequestRepository failingRequests =
+                new FailingDecisionRequestRepository(requests);
+        AssetRequestService failingService = new AssetRequestService(
+                assets,
+                failingRequests,
+                assignments,
+                userId -> Optional.ofNullable(roles.get(userId)),
+                Clock.fixed(
+                        Instant.parse("2026-12-17T12:00:00Z"),
+                        ZoneOffset.UTC
+                ),
+                coordinator
+        );
+
+        assertThrows(IllegalStateException.class,
+                () -> failingService.approveRequest(37L, 200));
+
+        assertEquals(AssetRequest.Status.PENDING,
+                failingService.findById(request.getRequestId()).getStatus());
+        assertEquals(Asset.STATUS_AVAILABLE, assets.assets.get(12L).getStatus());
+        assertTrue(assignments.findAll().isEmpty());
+    }
+
+    @Test
+    void concurrentApprovalAttemptsAllowOnlyOneDecisionAndAssignment()
+            throws Exception {
+        submit(38L, 7, 12L);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Boolean> first = executor.submit(
+                    () -> tryApprove(start, 38L));
+            Future<Boolean> second = executor.submit(
+                    () -> tryApprove(start, 38L));
+            start.countDown();
+
+            assertEquals(1, (first.get() ? 1 : 0) + (second.get() ? 1 : 0));
+            assertEquals(1, assignments.findAll().size());
+            assertEquals(AssetRequest.Status.APPROVED,
+                    service.findById(38L).getStatus());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void competingApprovalAndRejectionAllowOnlyOneDecision() throws Exception {
+        submit(39L, 7, 12L);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Boolean> approval = executor.submit(
+                    () -> tryApprove(start, 39L));
+            Future<Boolean> rejection = executor.submit(() -> {
+                start.await();
+                try {
+                    service.rejectRequest(39L, 200, "Competing decision");
+                    return true;
+                } catch (AssetRequestConflictException conflict) {
+                    return false;
+                }
+            });
+            start.countDown();
+
+            assertEquals(1, (approval.get() ? 1 : 0)
+                    + (rejection.get() ? 1 : 0));
+            AssetRequest decided = service.findById(39L);
+            if (decided.getStatus() == AssetRequest.Status.APPROVED) {
+                assertEquals(1, assignments.findAll().size());
+                assertEquals(Asset.STATUS_ASSIGNED,
+                        assets.assets.get(12L).getStatus());
+            } else {
+                assertEquals(AssetRequest.Status.REJECTED, decided.getStatus());
+                assertTrue(assignments.findAll().isEmpty());
+                assertEquals(Asset.STATUS_AVAILABLE,
+                        assets.assets.get(12L).getStatus());
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private boolean tryApprove(CountDownLatch start, long requestId)
+            throws InterruptedException {
+        start.await();
+        try {
+            service.approveRequest(requestId, 200);
+            return true;
+        } catch (AssetRequestConflictException conflict) {
+            return false;
+        }
     }
 
     private AssetRequest submit(long requestId, int employeeId, long assetId) {
@@ -303,6 +515,66 @@ class AssetRequestServiceTest {
             }
             requests.put(request.getRequestId(), request);
             return true;
+        }
+    }
+
+    private static final class FailingCreateAssignmentRepository
+            implements AssignmentRepository {
+        @Override
+        public Assignment create(AssignmentDraft draft) {
+            throw new IllegalStateException("Injected assignment creation failure");
+        }
+
+        @Override
+        public Optional<Assignment> findById(int assignmentId) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Assignment> findActiveByAssetId(Long assetId) {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<Assignment> recordReturn(
+                int assignmentId,
+                LocalDate returnDate) {
+            return Optional.empty();
+        }
+    }
+
+    private static final class FailingDecisionRequestRepository
+            implements AssetRequestRepository {
+        private final AssetRequestRepository delegate;
+
+        private FailingDecisionRequestRepository(
+                AssetRequestRepository delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public AssetRequest save(AssetRequest request) {
+            return delegate.save(request);
+        }
+
+        @Override
+        public Optional<AssetRequest> findByRequestId(Long requestId) {
+            return delegate.findByRequestId(requestId);
+        }
+
+        @Override
+        public List<AssetRequest> findByEmployeeId(int employeeId) {
+            return delegate.findByEmployeeId(employeeId);
+        }
+
+        @Override
+        public List<AssetRequest> findPendingRequests() {
+            return delegate.findPendingRequests();
+        }
+
+        @Override
+        public boolean saveDecisionIfPending(AssetRequest request) {
+            throw new IllegalStateException("Injected request decision failure");
         }
     }
 }

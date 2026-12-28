@@ -10,6 +10,7 @@ import com.iams.infrastructure.jpa.entity.AppUserEntity;
 import com.iams.infrastructure.jpa.repository.SpringDataAssignmentRepository;
 import com.iams.infrastructure.jpa.repository.SpringDataAppUserRepository;
 import com.iams.infrastructure.jpa.repository.SpringDataAssetRepository;
+import com.iams.infrastructure.jpa.repository.SpringDataAssetRequestRepository;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -33,14 +34,17 @@ public class JpaAssignmentRepository implements AssignmentRepository {
     private final SpringDataAssignmentRepository repository;
     private final SpringDataAssetRepository assetRepository;
     private final SpringDataAppUserRepository appUserRepository;
+    private final SpringDataAssetRequestRepository assetRequestRepository;
 
     public JpaAssignmentRepository(
             SpringDataAssignmentRepository repository,
             SpringDataAssetRepository assetRepository,
-            SpringDataAppUserRepository appUserRepository) {
+            SpringDataAppUserRepository appUserRepository,
+            SpringDataAssetRequestRepository assetRequestRepository) {
         this.repository = repository;
         this.assetRepository = assetRepository;
         this.appUserRepository = appUserRepository;
+        this.assetRequestRepository = assetRequestRepository;
     }
 
     @Override
@@ -53,11 +57,17 @@ public class JpaAssignmentRepository implements AssignmentRepository {
                     .orElseThrow(() -> new IllegalArgumentException(
                             "Employee not found: " + draft.employeeId()
                     ));
+            var assetRequest = draft.assetRequestId() == null
+                    ? null
+                    : assetRequestRepository.getReferenceById(
+                            draft.assetRequestId()
+                    );
             AssignmentEntity persisted = repository.saveAndFlush(
                     new AssignmentEntity(
                             asset,
                             employee,
-                            draft.assignmentDate()
+                            draft.assignmentDate(),
+                            assetRequest
                     )
             );
             return toDomain(persisted);
@@ -101,7 +111,10 @@ public class JpaAssignmentRepository implements AssignmentRepository {
                 entity.getAsset().getId(),
                 Math.toIntExact(entity.getEmployee().getId()),
                 entity.getAssignmentDate(),
-                entity.getReturnDate()
+                entity.getReturnDate(),
+                entity.getAssetRequest() == null
+                        ? null
+                        : entity.getAssetRequest().getId()
         );
     }
 

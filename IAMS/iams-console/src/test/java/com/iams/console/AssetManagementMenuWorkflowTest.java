@@ -17,7 +17,9 @@ import java.util.Scanner;
 import com.iams.diagnostic.AssetAvailabilityConsistencyDiagnostic;
 import com.iams.infrastructure.inmemory.InMemoryAssetRequestRepository;
 import com.iams.infrastructure.inmemory.InMemoryAssetRepository;
+import com.iams.infrastructure.inmemory.InMemoryAssignmentRepository;
 import com.iams.infrastructure.inmemory.InMemoryEmployeeRepository;
+import com.iams.infrastructure.inmemory.InMemoryWorkflowCoordinator;
 import com.iams.domain.model.Asset;
 import com.iams.domain.model.AssetRequest;
 import com.iams.domain.model.Assignment;
@@ -25,9 +27,11 @@ import com.iams.domain.model.DepreciationReport;
 import com.iams.domain.model.Maintenance;
 import com.iams.domain.model.SoftwareLicense;
 import com.iams.domain.model.Warranty;
+import com.iams.application.port.AssignmentRepository;
 import com.iams.repository.CrudRepository;
 import com.iams.repository.InMemoryRepository;
 import com.iams.service.AssetRequestService;
+import com.iams.service.AssignmentService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -66,8 +70,8 @@ class AssetManagementMenuWorkflowTest {
         assetRepository.save(
                 new Asset(1, "INJECTED-001", "Injected Laptop", "Laptop", "AVAILABLE")
         );
-        CrudRepository<Assignment, Integer> assignmentRepository =
-                new InMemoryRepository<>(Assignment::getId);
+        InMemoryAssignmentRepository assignmentRepository =
+                assignmentRepository();
         CrudRepository<AssetRequest, Long> requestRepository =
                 new InMemoryRepository<>(AssetRequest::getRequestId);
         CrudRepository<Maintenance, Integer> maintenanceRepository =
@@ -78,6 +82,13 @@ class AssetManagementMenuWorkflowTest {
                 new InMemoryRepository<>(Warranty::getWarrantyId);
         CrudRepository<DepreciationReport, Long> depreciationRepository =
                 new InMemoryRepository<>(DepreciationReport::getAssetId);
+        InMemoryEmployeeRepository employees =
+                new InMemoryEmployeeRepository();
+        InMemoryWorkflowCoordinator coordinator =
+                new InMemoryWorkflowCoordinator();
+        AssignmentService assignmentService = new AssignmentService(
+                assetRepository, employees, assignmentRepository, coordinator
+        );
         ByteArrayOutputStream output = new ByteArrayOutputStream();
 
         AssetManagementMenu menu = new AssetManagementMenu(
@@ -87,7 +98,9 @@ class AssetManagementMenuWorkflowTest {
                 maintenanceRepository,
                 licenseRepository,
                 warrantyRepository,
-                depreciationRepository
+                depreciationRepository,
+                null,
+                assignmentService
         );
 
         try (Scanner scanner = new Scanner(new ByteArrayInputStream(
@@ -124,7 +137,7 @@ class AssetManagementMenuWorkflowTest {
         assets.save(activeAsset);
         assets.save(historicalAsset);
 
-        InMemoryRepository<Assignment, Integer> assignments =
+        InMemoryAssignmentRepository assignments =
                 assignmentRepository();
         Assignment activeAssignment = new Assignment(
                 8, 1L, 101, LocalDate.now(), null
@@ -140,7 +153,7 @@ class AssetManagementMenuWorkflowTest {
                 "4\n3\n"
                         + "3\n2\n1\n"
                         + "4\n1\n1\n"
-                        + "3\n1\n2\n303\n"
+                        + "3\n1\n2\n3\n"
                         + "0\n"
         );
 
@@ -162,7 +175,7 @@ class AssetManagementMenuWorkflowTest {
         InMemoryAssetRepository assets = assetRepository();
         assets.save(new Asset(1, "REQ-001", "Request Laptop", "Laptop", "AVAILABLE"));
         assets.save(new Asset(2, "REQ-002", "New Laptop", "Laptop", "AVAILABLE"));
-        InMemoryRepository<AssetRequest, Long> requests = requestRepository();
+        InMemoryAssetRequestRepository requests = requestRepository();
         AssetRequest pending = legacyRequest(
                 5L, 1L, 101, AssetRequest.Status.PENDING
         );
@@ -171,13 +184,13 @@ class AssetManagementMenuWorkflowTest {
         );
         requests.save(pending);
         requests.save(rejected);
-        InMemoryRepository<Assignment, Integer> assignments =
+        InMemoryAssignmentRepository assignments =
                 assignmentRepository();
 
         String output = runMenu(
                 menu(assets, assignments, requests),
                 submitRequestInput(2L, 303)
-                        + "11\n5\n1\n999\n"
+                        + "11\n5\n1\n200\n"
                         + "11\n9\n"
                         + "0\n"
         );
@@ -185,10 +198,12 @@ class AssetManagementMenuWorkflowTest {
         assertContains(output, "Request ID: 10");
         assertContains(output, "Request ID: 5");
         assertContains(output, "This request is no longer pending.");
-        assertEquals(AssetRequest.Status.APPROVED, pending.getStatus());
+        assertEquals(AssetRequest.Status.PENDING, pending.getStatus());
+        assertEquals(AssetRequest.Status.APPROVED,
+                requests.findById(5L).orElseThrow().getStatus());
         assertEquals(AssetRequest.Status.REJECTED, rejected.getStatus());
         assertEquals(3, requests.findAll().size());
-        assertEquals(pending, requests.findById(5L).orElseThrow());
+        assertTrue(pending != requests.findById(5L).orElseThrow());
         assertEquals(rejected, requests.findById(9L).orElseThrow());
         assertEquals(10L, requests.findById(10L).orElseThrow().getRequestId());
         assertEquals(1, assignments.findAll().size());
@@ -207,24 +222,34 @@ class AssetManagementMenuWorkflowTest {
                 5L, 1L, 101, AssetRequest.Status.PENDING
         );
         requests.save(legacy);
+        InMemoryAssignmentRepository assignments = assignmentRepository();
+        InMemoryEmployeeRepository employees =
+                new InMemoryEmployeeRepository();
+        InMemoryWorkflowCoordinator coordinator =
+                new InMemoryWorkflowCoordinator();
         AssetRequestService requestService = new AssetRequestService(
                 assets,
                 requests,
-                new InMemoryEmployeeRepository(),
+                assignments,
+                employees,
                 Clock.fixed(
                         Instant.parse("2026-12-17T12:00:00Z"),
                         ZoneOffset.UTC
-                )
+                ),
+                coordinator
         );
         AssetManagementMenu menu = new AssetManagementMenu(
                 assets,
-                assignmentRepository(),
+                assignments,
                 requests,
                 maintenanceRepository(),
                 licenseRepository(),
                 warrantyRepository(),
                 depreciationRepository(),
-                requestService
+                requestService,
+                new AssignmentService(
+                        assets, employees, assignments, coordinator
+                )
         );
 
         String output = runMenu(menu, "11\n5\n0\n0\n");
@@ -246,24 +271,34 @@ class AssetManagementMenuWorkflowTest {
         ));
         InMemoryAssetRequestRepository requests =
                 new InMemoryAssetRequestRepository();
+        InMemoryAssignmentRepository assignments = assignmentRepository();
+        InMemoryEmployeeRepository employees =
+                new InMemoryEmployeeRepository();
+        InMemoryWorkflowCoordinator coordinator =
+                new InMemoryWorkflowCoordinator();
         AssetRequestService requestService = new AssetRequestService(
                 assets,
                 requests,
-                new InMemoryEmployeeRepository(),
+                assignments,
+                employees,
                 Clock.fixed(
                         Instant.parse("2026-12-17T12:00:00Z"),
                         ZoneOffset.UTC
-                )
+                ),
+                coordinator
         );
         AssetManagementMenu menu = new AssetManagementMenu(
                 assets,
-                assignmentRepository(),
+                assignments,
                 requests,
                 maintenanceRepository(),
                 licenseRepository(),
                 warrantyRepository(),
                 depreciationRepository(),
-                requestService
+                requestService,
+                new AssignmentService(
+                        assets, employees, assignments, coordinator
+                )
         );
 
         String output = runMenu(
@@ -277,6 +312,73 @@ class AssetManagementMenuWorkflowTest {
         assertEquals(AssetRequest.Status.PENDING, submitted.getStatus());
         assertEquals("Business need", submitted.getJustification());
         assertEquals(LocalDate.now().plusDays(1), submitted.getRequiredByDate());
+    }
+
+    @Test
+    void consoleUsesApplicationDecisionServiceForApprovalAndRejection() {
+        InMemoryAssetRepository assets = assetRepository();
+        assets.save(new Asset(
+                1L, "CONSOLE-DECISION-001", "Reject Laptop", "Laptop",
+                Asset.STATUS_AVAILABLE
+        ));
+        assets.save(new Asset(
+                2L, "CONSOLE-DECISION-002", "Approve Laptop", "Laptop",
+                Asset.STATUS_AVAILABLE
+        ));
+        InMemoryAssetRequestRepository requests = requestRepository();
+        InMemoryAssignmentRepository assignments = assignmentRepository();
+        InMemoryEmployeeRepository employees =
+                new InMemoryEmployeeRepository();
+        InMemoryWorkflowCoordinator coordinator =
+                new InMemoryWorkflowCoordinator();
+        AssetRequestService requestService = new AssetRequestService(
+                assets,
+                requests,
+                assignments,
+                employees,
+                Clock.systemDefaultZone(),
+                coordinator
+        );
+        AssetManagementMenu menu = new AssetManagementMenu(
+                assets,
+                assignments,
+                requests,
+                maintenanceRepository(),
+                licenseRepository(),
+                warrantyRepository(),
+                depreciationRepository(),
+                requestService,
+                new AssignmentService(
+                        assets, employees, assignments, coordinator
+                )
+        );
+
+        String output = runMenu(
+                menu,
+                submitRequestInput(1L, 1)
+                        + "11\n1\n2\n200\nNot required\n"
+                        + submitRequestInput(2L, 1)
+                        + "11\n2\n1\n200\n0\n"
+        );
+
+        assertContains(output, "Request rejected successfully.");
+        assertContains(output, "Request approved successfully!");
+        assertEquals(AssetRequest.Status.REJECTED,
+                requestService.findById(1L).getStatus());
+        assertEquals("Not required",
+                requestService.findById(1L).getRejectionReason());
+        AssetRequest approved = requestService.findById(2L);
+        assertEquals(AssetRequest.Status.APPROVED, approved.getStatus());
+        Assignment linkedAssignment = assignments.findAll().stream()
+                .filter(assignment -> Long.valueOf(2L)
+                        .equals(assignment.getAssetRequestId()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(2L, linkedAssignment.getAssetId());
+        assertEquals(Asset.STATUS_AVAILABLE,
+                assets.findById(1L).orElseThrow().getStatus());
+        assertEquals(Asset.STATUS_ASSIGNED,
+                assets.findById(2L).orElseThrow().getStatus());
     }
 
     @Test
@@ -373,9 +475,9 @@ class AssetManagementMenuWorkflowTest {
         InMemoryAssetRepository assets = assetRepository();
         assets.save(new Asset(1, "EMPTY-001", "First Laptop", "Laptop", "AVAILABLE"));
         assets.save(new Asset(2, "EMPTY-002", "Second Laptop", "Laptop", "AVAILABLE"));
-        InMemoryRepository<Assignment, Integer> assignments =
+        InMemoryAssignmentRepository assignments =
                 assignmentRepository();
-        InMemoryRepository<AssetRequest, Long> requests = requestRepository();
+        InMemoryAssetRequestRepository requests = requestRepository();
         InMemoryRepository<Maintenance, Integer> maintenance =
                 maintenanceRepository();
         InMemoryRepository<SoftwareLicense, Integer> licenses =
@@ -387,7 +489,7 @@ class AssetManagementMenuWorkflowTest {
                 menu(assets, assignments, requests, maintenance, licenses,
                         warranties, depreciationRepository()),
                 submitRequestInput(1L, 101)
-                        + "11\n1\n1\n999\n"
+                        + "11\n1\n1\n200\n"
                         + "3\n2\n1\n"
                         + "5\n1\nRoutine service\n"
                         + "10\n1\n"
@@ -411,9 +513,9 @@ class AssetManagementMenuWorkflowTest {
     @Test
     void directAssignmentAndRequestApprovalShareAssignmentIdSequence() {
         String output = runMenu(
-                "3\n1\n1\n101\n"
+                "3\n1\n1\n1\n"
                         + submitRequestInput(2L, 202)
-                        + "11\n1\n1\n999\n"
+                        + "11\n1\n1\n200\n"
                         + "0\n"
         );
 
@@ -428,14 +530,14 @@ class AssetManagementMenuWorkflowTest {
         assets.save(new Asset(
                 assetId, "LONG-ID-001", "Long ID Laptop", "Laptop", "AVAILABLE"
         ));
-        InMemoryRepository<Assignment, Integer> assignments =
+        InMemoryAssignmentRepository assignments =
                 assignmentRepository();
-        InMemoryRepository<AssetRequest, Long> requests = requestRepository();
+        InMemoryAssetRequestRepository requests = requestRepository();
 
         String output = runMenu(
                 menu(assets, assignments, requests),
                 submitRequestInput(assetId, 701)
-                        + "11\n1\n1\n999\n"
+                        + "11\n1\n1\n200\n"
                         + "0\n"
         );
 
@@ -456,7 +558,7 @@ class AssetManagementMenuWorkflowTest {
                 "AVAILABLE"
         );
         assets.save(asset);
-        InMemoryRepository<Assignment, Integer> assignments =
+        InMemoryAssignmentRepository assignments =
                 assignmentRepository();
         InMemoryRepository<Maintenance, Integer> maintenance =
                 maintenanceRepository();
@@ -476,7 +578,7 @@ class AssetManagementMenuWorkflowTest {
                         warranties,
                         depreciation
                 ),
-                "3\n1\n" + assetId + "\n701\n"
+                "3\n1\n" + assetId + "\n42\n"
                         + "4\n1\n" + assetId + "\n"
                         + "3\n2\n" + assetId + "\n"
                         + "5\n" + assetId + "\nLong-ID repair\n"
@@ -523,7 +625,7 @@ class AssetManagementMenuWorkflowTest {
         assets.save(firstAsset);
         assets.save(secondAsset);
 
-        InMemoryRepository<Assignment, Integer> assignments =
+        InMemoryAssignmentRepository assignments =
                 assignmentRepository();
         assignments.save(new Assignment(
                 Integer.MAX_VALUE, 2L, 200, LocalDate.now().minusDays(1),
@@ -531,13 +633,13 @@ class AssetManagementMenuWorkflowTest {
         ));
         String assignmentOutput = runMenu(
                 menu(assets, assignments),
-                "3\n1\n1\n101\n0\n"
+                "3\n1\n1\n1\n0\n"
         );
         assertContains(assignmentOutput, "No assignment IDs remain");
         assertEquals(1, assignments.findAll().size());
         assertEquals("AVAILABLE", firstAsset.getStatus());
 
-        InMemoryRepository<AssetRequest, Long> requests = requestRepository();
+        InMemoryAssetRequestRepository requests = requestRepository();
         requests.save(legacyRequest(
                 Long.MAX_VALUE, 2L, 200,
                 AssetRequest.Status.REJECTED
@@ -589,13 +691,13 @@ class AssetManagementMenuWorkflowTest {
         assertContains(warrantyOutput, "No warranty IDs remain");
         assertEquals(1, warranties.findAll().size());
 
-        InMemoryRepository<AssetRequest, Long> approvalRequests =
+        InMemoryAssetRequestRepository approvalRequests =
                 requestRepository();
         AssetRequest pending = legacyRequest(
                 1L, 1L, 101, AssetRequest.Status.PENDING
         );
         approvalRequests.save(pending);
-        InMemoryRepository<Assignment, Integer> exhaustedAssignments =
+        InMemoryAssignmentRepository exhaustedAssignments =
                 assignmentRepository();
         exhaustedAssignments.save(new Assignment(
                 Integer.MAX_VALUE, 2L, 200, LocalDate.now().minusDays(1),
@@ -603,7 +705,7 @@ class AssetManagementMenuWorkflowTest {
         ));
         String approvalOutput = runMenu(
                 menu(assets, exhaustedAssignments, approvalRequests),
-                "11\n1\n1\n999\n0\n"
+                "11\n1\n1\n200\n0\n"
         );
         assertContains(approvalOutput, "No assignment IDs remain");
         assertEquals(1, exhaustedAssignments.findAll().size());
@@ -617,7 +719,7 @@ class AssetManagementMenuWorkflowTest {
                 submitRequestInput(1L, 101)
                         + "2\n999\n"
                         + "2\n2\n0\n"
-                        + "3\n1\n1\n202\n"
+                        + "3\n1\n1\n2\n"
                         + "2\n1\n303\n"
                         + "0\n"
         );
@@ -632,7 +734,7 @@ class AssetManagementMenuWorkflowTest {
     void approvesRequestCreatesAssignmentAndChangesAssetStatus() {
         String output = runMenu(
                 submitRequestInput(1L, 101)
-                        + "11\n1\n1\n999\n"
+                        + "11\n1\n1\n200\n"
                         + "4\n1\n1\n"
                         + "0\n"
         );
@@ -651,14 +753,14 @@ class AssetManagementMenuWorkflowTest {
         );
         assets.save(asset);
 
-        InMemoryRepository<Assignment, Integer> assignments =
+        InMemoryAssignmentRepository assignments =
                 assignmentRepository();
         Assignment existingAssignment = new Assignment(
                 12, 1L, 202, LocalDate.now(), null
         );
         assignments.save(existingAssignment);
 
-        InMemoryRepository<AssetRequest, Long> requests = requestRepository();
+        InMemoryAssetRequestRepository requests = requestRepository();
         AssetRequest pendingRequest = legacyRequest(
                 4L, 1L, 101, AssetRequest.Status.PENDING
         );
@@ -666,7 +768,7 @@ class AssetManagementMenuWorkflowTest {
 
         String output = runMenu(
                 menu(assets, assignments, requests),
-                "11\n4\n1\n999\n0\n"
+                "11\n4\n1\n200\n0\n"
         );
 
         assertContains(
@@ -678,14 +780,15 @@ class AssetManagementMenuWorkflowTest {
         assertEquals(existingAssignment, assignments.findById(12).orElseThrow());
         assertEquals("AVAILABLE", asset.getStatus());
         assertEquals(AssetRequest.Status.PENDING, pendingRequest.getStatus());
-        assertEquals(pendingRequest, requests.findById(4L).orElseThrow());
+        assertEquals(AssetRequest.Status.PENDING,
+                requests.findById(4L).orElseThrow().getStatus());
     }
 
     @Test
     void rejectsRequestAndRemovesItFromPendingRequests() {
         String output = runMenu(
                 submitRequestInput(1L, 101)
-                        + "11\n1\n2\n999\nNot needed\n"
+                        + "11\n1\n2\n200\nNot needed\n"
                         + "11\n"
                         + "0\n"
         );
@@ -708,8 +811,8 @@ class AssetManagementMenuWorkflowTest {
     @Test
     void preventsAssigningAnAlreadyAssignedAsset() {
         String output = runMenu(
-                "3\n1\n1\n101\n"
-                        + "3\n1\n1\n202\n"
+                "3\n1\n1\n1\n"
+                        + "3\n1\n1\n"
                         + "0\n"
         );
 
@@ -722,11 +825,34 @@ class AssetManagementMenuWorkflowTest {
         String output = runMenu(
                 "3\n1\n999\n"
                         + "3\n1\n1\n0\n"
+                        + "3\n1\n1\n999\n"
                         + "0\n"
         );
 
         assertContains(output, "Asset not found.");
         assertContains(output, "Employee ID must be greater than zero.");
+        assertContains(output, "Eligible employee not found: 999");
+    }
+
+    @Test
+    void manualAssignmentUsesServiceAndLeavesStateUnchangedForUnknownEmployee() {
+        InMemoryAssetRepository assets = assetRepository();
+        Asset asset = new Asset(
+                1L, "UNKNOWN-EMPLOYEE-001", "Laptop", "Laptop",
+                Asset.STATUS_AVAILABLE
+        );
+        assets.save(asset);
+        InMemoryAssignmentRepository assignments = assignmentRepository();
+
+        String output = runMenu(
+                menu(assets, assignments),
+                "3\n1\n1\n999\n0\n"
+        );
+
+        assertContains(output, "Eligible employee not found: 999");
+        assertTrue(assignments.findAll().isEmpty());
+        assertEquals(Asset.STATUS_AVAILABLE,
+                assets.findById(asset.getId()).orElseThrow().getStatus());
     }
 
     @Test
@@ -739,8 +865,17 @@ class AssetManagementMenuWorkflowTest {
 
     @Test
     void returnsAssignedAssetAndRejectsRepeatedReturn() {
+        InMemoryAssetRepository assets = assetRepository();
+        Asset asset = new Asset(
+                1L, "RETURN-001", "Return Laptop", "Laptop",
+                Asset.STATUS_AVAILABLE
+        );
+        assets.save(asset);
+        InMemoryAssignmentRepository assignments = assignmentRepository();
+
         String output = runMenu(
-                "3\n1\n1\n101\n"
+                menu(assets, assignments),
+                "3\n1\n1\n1\n"
                         + "3\n2\n1\n"
                         + "4\n1\n1\n"
                         + "3\n2\n1\n"
@@ -750,6 +885,11 @@ class AssetManagementMenuWorkflowTest {
         assertContains(output, "Asset returned successfully!");
         assertContains(output, "Current Status: AVAILABLE");
         assertContains(output, "This asset has no active assignment.");
+        assertEquals(1, assignments.findAll().size());
+        assertEquals(LocalDate.now(), assignments.findById(1)
+                .orElseThrow().getReturnDate());
+        assertEquals(Asset.STATUS_AVAILABLE,
+                assets.findById(asset.getId()).orElseThrow().getStatus());
     }
 
     @Test
@@ -913,8 +1053,14 @@ class AssetManagementMenuWorkflowTest {
                 1, "ASSIGNMENT-001", "Assignment Laptop", "Laptop", initialStatus
         );
         assetRepository.save(asset);
-        InMemoryRepository<Assignment, Integer> assignmentRepository =
-                new InMemoryRepository<>(Assignment::getId);
+        InMemoryAssignmentRepository assignmentRepository =
+                new InMemoryAssignmentRepository();
+        AssignmentService assignmentService = new AssignmentService(
+                assetRepository,
+                new InMemoryEmployeeRepository(),
+                assignmentRepository,
+                new InMemoryWorkflowCoordinator()
+        );
         AssetManagementMenu menu = new AssetManagementMenu(
                 assetRepository,
                 assignmentRepository,
@@ -922,12 +1068,17 @@ class AssetManagementMenuWorkflowTest {
                 new InMemoryRepository<>(Maintenance::getMaintenanceId),
                 new InMemoryRepository<>(SoftwareLicense::getLicenseId),
                 new InMemoryRepository<>(Warranty::getWarrantyId),
-                new InMemoryRepository<>(DepreciationReport::getAssetId)
+                new InMemoryRepository<>(DepreciationReport::getAssetId),
+                null,
+                assignmentService
         );
         ByteArrayOutputStream output = new ByteArrayOutputStream();
 
+        String input = shouldAssign
+                ? "3\n1\n1\n1\n0\n"
+                : "3\n1\n1\n0\n";
         try (Scanner scanner = new Scanner(new ByteArrayInputStream(
-                "3\n1\n1\n101\n0\n".getBytes(StandardCharsets.UTF_8)
+                input.getBytes(StandardCharsets.UTF_8)
         ));
              PrintStream printStream = new PrintStream(
                      output, true, StandardCharsets.UTF_8
@@ -1046,9 +1197,33 @@ class AssetManagementMenuWorkflowTest {
             CrudRepository<SoftwareLicense, Integer> licenses,
             CrudRepository<Warranty, Integer> warranties,
             CrudRepository<DepreciationReport, Long> depreciation) {
+        InMemoryEmployeeRepository employees =
+                new InMemoryEmployeeRepository();
+        InMemoryWorkflowCoordinator coordinator =
+                new InMemoryWorkflowCoordinator();
+        if (!(assignments instanceof AssignmentRepository assignmentPort)) {
+            throw new IllegalArgumentException(
+                    "Menu tests require an assignment repository port."
+            );
+        }
+        AssignmentService assignmentService = new AssignmentService(
+                assets, employees, assignmentPort, coordinator
+        );
+        AssetRequestService decisionService = null;
+        if (assignments instanceof InMemoryAssignmentRepository inMemoryAssignmentPort
+                && requests instanceof InMemoryAssetRequestRepository requestPort) {
+            decisionService = new AssetRequestService(
+                    assets,
+                    requestPort,
+                    inMemoryAssignmentPort,
+                    employees,
+                    Clock.systemDefaultZone(),
+                    coordinator
+            );
+        }
         return new AssetManagementMenu(
                 assets, assignments, requests, maintenance, licenses,
-                warranties, depreciation
+                warranties, depreciation, decisionService, assignmentService
         );
     }
 
@@ -1056,12 +1231,12 @@ class AssetManagementMenuWorkflowTest {
         return new InMemoryAssetRepository();
     }
 
-    private static InMemoryRepository<Assignment, Integer> assignmentRepository() {
-        return new InMemoryRepository<>(Assignment::getId);
+    private static InMemoryAssignmentRepository assignmentRepository() {
+        return new InMemoryAssignmentRepository();
     }
 
-    private static InMemoryRepository<AssetRequest, Long> requestRepository() {
-        return new InMemoryRepository<>(AssetRequest::getRequestId);
+    private static InMemoryAssetRequestRepository requestRepository() {
+        return new InMemoryAssetRequestRepository();
     }
 
     private static AssetRequest legacyRequest(

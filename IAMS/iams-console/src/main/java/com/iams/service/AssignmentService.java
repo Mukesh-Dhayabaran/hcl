@@ -4,6 +4,7 @@ import com.iams.application.port.AssignmentDraft;
 import com.iams.application.port.AssignmentRepository;
 import com.iams.application.port.AssetRepository;
 import com.iams.application.port.EmployeeRepository;
+import com.iams.application.port.WorkflowCoordinator;
 import com.iams.domain.model.Assignment;
 import com.iams.exception.AssignmentConflictException;
 import com.iams.exception.AssetNotFoundException;
@@ -21,13 +22,29 @@ public class AssignmentService {
     private final AssetRepository assetRepository;
     private final EmployeeRepository employeeRepository;
     private final AssignmentRepository assignmentRepository;
-    private final com.iams.infrastructure.inmemory.InMemoryWorkflowCoordinator inMemoryCoordinator;
+    private final WorkflowCoordinator workflowCoordinator;
 
     public AssignmentService(
             AssetRepository assetRepository,
             EmployeeRepository employeeRepository,
             AssignmentRepository assignmentRepository) {
-        this(assetRepository, employeeRepository, assignmentRepository, null);
+        this(
+                assetRepository,
+                employeeRepository,
+                assignmentRepository,
+                (WorkflowCoordinator) null
+        );
+    }
+
+    public AssignmentService(
+            AssetRepository assetRepository,
+            EmployeeRepository employeeRepository,
+            AssignmentRepository assignmentRepository,
+            WorkflowCoordinator coordinator) {
+        this.assetRepository = assetRepository;
+        this.employeeRepository = employeeRepository;
+        this.assignmentRepository = assignmentRepository;
+        this.workflowCoordinator = coordinator;
     }
 
     @Autowired
@@ -35,21 +52,21 @@ public class AssignmentService {
             AssetRepository assetRepository,
             EmployeeRepository employeeRepository,
             AssignmentRepository assignmentRepository,
-            ObjectProvider<com.iams.infrastructure.inmemory.InMemoryWorkflowCoordinator> coordinators) {
-        this.assetRepository = assetRepository;
-        this.employeeRepository = employeeRepository;
-        this.assignmentRepository = assignmentRepository;
-        this.inMemoryCoordinator = coordinators == null
-                ? null
-                : coordinators.getIfAvailable();
+            ObjectProvider<WorkflowCoordinator> coordinators) {
+        this(
+                assetRepository,
+                employeeRepository,
+                assignmentRepository,
+                coordinators == null ? null : coordinators.getIfAvailable()
+        );
     }
 
     @Transactional
     public Assignment assignAsset(Long assetId, int employeeId) {
-        if (inMemoryCoordinator == null) {
+        if (workflowCoordinator == null) {
             return assignAssetInternal(assetId, employeeId);
         }
-        return inMemoryCoordinator.execute(
+        return workflowCoordinator.execute(
                 () -> assignAssetInternal(assetId, employeeId)
         );
     }
@@ -92,10 +109,10 @@ public class AssignmentService {
 
     @Transactional
     public Assignment returnAsset(int assignmentId) {
-        if (inMemoryCoordinator == null) {
+        if (workflowCoordinator == null) {
             return returnAssetInternal(assignmentId);
         }
-        return inMemoryCoordinator.execute(
+        return workflowCoordinator.execute(
                 () -> returnAssetInternal(assignmentId)
         );
     }

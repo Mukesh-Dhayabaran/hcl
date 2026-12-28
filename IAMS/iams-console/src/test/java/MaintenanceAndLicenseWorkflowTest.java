@@ -38,7 +38,7 @@ class MaintenanceAndLicenseWorkflowTest {
     @Test
     void rejectsMaintenanceForAssignedAssetAndRepeatedCompletion() {
         String output = runMenu(
-                "3\n1\n1\n101\n"
+                "3\n1\n1\n1\n"
                         + "5\n1\nRepair keyboard\n"
                         + "3\n2\n1\n"
                         + "5\n1\nRepair keyboard\n"

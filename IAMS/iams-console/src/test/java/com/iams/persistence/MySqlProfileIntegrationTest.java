@@ -10,6 +10,7 @@ import com.iams.application.port.AssignmentDraft;
 import com.iams.application.port.AssignmentRepository;
 import com.iams.application.port.EmployeeRepository;
 import com.iams.application.port.MaintenanceRepository;
+import com.iams.application.port.UserRoleLookup;
 import com.iams.application.port.WarrantyRepository;
 import com.iams.bootstrap.IamsSpringApplication;
 import com.iams.domain.model.Asset;
@@ -31,6 +32,7 @@ import com.iams.infrastructure.jpa.JpaAssetCategoryRepository;
 import com.iams.infrastructure.jpa.JpaAssetRepository;
 import com.iams.infrastructure.jpa.JpaAssetRequestRepository;
 import com.iams.infrastructure.jpa.entity.AppUserEntity;
+import com.iams.infrastructure.jpa.entity.AssetEntity;
 import com.iams.infrastructure.jpa.entity.AssetRequestEntity;
 import com.iams.infrastructure.jpa.entity.AssignmentEntity;
 import com.iams.infrastructure.jpa.repository.SpringDataAssetCategoryRepository;
@@ -43,6 +45,8 @@ import com.iams.service.AssetRequestService;
 import com.iams.service.MaintenanceService;
 import com.iams.service.WarrantyService;
 import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
 import org.junit.jupiter.api.Test;
@@ -58,6 +62,7 @@ import org.springframework.aop.support.AopUtils;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.mysql.MySQLContainer;
@@ -122,6 +127,9 @@ class MySqlProfileIntegrationTest {
     @Autowired
     private EntityManagerFactory entityManagerFactory;
 
+    @PersistenceContext
+    private EntityManager entityManager;
+
     @Autowired
     private Flyway flyway;
 
@@ -143,8 +151,11 @@ class MySqlProfileIntegrationTest {
     @Autowired
     private AssetRequestService assetRequestService;
 
-    @Autowired
+    @MockitoSpyBean
     private AssetRequestRepository assetRequestRepository;
+
+    @Autowired
+    private UserRoleLookup userRoleLookup;
 
     @Autowired
     private AssignmentService assignmentService;
@@ -248,7 +259,8 @@ class MySqlProfileIntegrationTest {
         assertEquals(26, categoryCount());
         assertTrue(categoryExists("Peripheral"));
         assertEquals(26, jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM app_user", Integer.class));
+                "SELECT COUNT(*) FROM app_user WHERE role = 'EMPLOYEE'",
+                Integer.class));
         assertEquals("Avery Adams",
                 employeeRepository.findEmployeeById(1).orElseThrow().getName());
         assertTrue(employeeRepository.findEmployeeById(27).isEmpty());
@@ -351,6 +363,267 @@ class MySqlProfileIntegrationTest {
         assertNull(restoredLegacy.getDecisionAt());
         assertNull(restoredLegacy.getRejectionReason());
         assertEquals(AssetRequest.Status.APPROVED, restoredLegacy.getStatus());
+    }
+
+    @Test
+    void assetRequestDecisionServiceValidatesManagerAndPersistsLinkedAssignment() {
+        int managerId = createManager();
+        assertEquals(
+                UserRoleLookup.Role.IT_ASSET_MANAGER,
+                userRoleLookup.findRoleByUserId(managerId).orElseThrow()
+        );
+
+        Asset approvalAsset = createLifecycleTestAsset("REQUEST-APPROVAL");
+        AssetRequest approvalRequest = assetRequestService.submitRequest(
+                1,
+                approvalAsset.getId(),
+                "Required for scheduled work",
+                java.time.LocalDate.now().plusDays(5)
+        );
+
+        assertThrows(ValidationException.class,
+                () -> assetRequestService.approveRequest(
+                        approvalRequest.getRequestId(),
+                        999_999
+                ));
+        assertThrows(ValidationException.class,
+                () -> assetRequestService.approveRequest(
+                        approvalRequest.getRequestId(),
+                        1
+                ));
+        assertEquals(AssetRequest.Status.PENDING,
+                assetRequestRepository.findByRequestId(
+                        approvalRequest.getRequestId()
+                ).orElseThrow().getStatus());
+
+        AtomicBoolean requestDecisionTransactionActive =
+                new AtomicBoolean();
+        doAnswer(invocation -> {
+            requestDecisionTransactionActive.set(
+                    TransactionSynchronizationManager
+                            .isActualTransactionActive()
+            );
+            return invocation.callRealMethod();
+        }).when(assetRequestRepository)
+                .saveDecisionIfPending(any(AssetRequest.class));
+        AssetRequest approved;
+        try {
+            approved = assetRequestService.approveRequest(
+                    approvalRequest.getRequestId(),
+                    managerId
+            );
+        } finally {
+            reset(assetRequestRepository);
+        }
+        assertTrue(requestDecisionTransactionActive.get());
+        assertEquals(AssetRequest.Status.APPROVED, approved.getStatus());
+        assertEquals(managerId, approved.getDecisionManagerId());
+        assertNotNull(approved.getDecisionAt());
+        assertEquals(Asset.STATUS_ASSIGNED,
+                assetRepository.findById(approvalAsset.getId())
+                        .orElseThrow().getStatus());
+        Integer assignmentId = jdbcTemplate.queryForObject(
+                "SELECT assignment_id FROM assignment WHERE request_id = ?",
+                Integer.class,
+                approvalRequest.getRequestId()
+        );
+        assertNotNull(assignmentId);
+        assertEquals(approvalRequest.getRequestId(),
+                assignmentRepository.findById(assignmentId)
+                        .orElseThrow().getAssetRequestId());
+
+        Asset rejectionAsset = createLifecycleTestAsset("REQUEST-REJECTION");
+        AssetRequest rejectionRequest = assetRequestService.submitRequest(
+                1,
+                rejectionAsset.getId(),
+                "Required for later work",
+                java.time.LocalDate.now().plusDays(8)
+        );
+        AssetRequest rejected = assetRequestService.rejectRequest(
+                rejectionRequest.getRequestId(),
+                managerId,
+                "Not needed this quarter"
+        );
+        assertEquals(AssetRequest.Status.REJECTED, rejected.getStatus());
+        assertEquals(managerId, rejected.getDecisionManagerId());
+        assertNotNull(rejected.getDecisionAt());
+        assertEquals("Not needed this quarter", rejected.getRejectionReason());
+        assertEquals(Asset.STATUS_AVAILABLE,
+                assetRepository.findById(rejectionAsset.getId())
+                        .orElseThrow().getStatus());
+        assertEquals(0, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM assignment WHERE request_id = ?",
+                Integer.class,
+                rejectionRequest.getRequestId()
+        ));
+    }
+
+    @Test
+    void failedRequestAssignmentCreationRollsBackRequestAndAssetChanges() {
+        int managerId = createManager();
+        Asset asset = createLifecycleTestAsset("REQUEST-ASSIGN-ROLLBACK");
+        AssetRequest request = assetRequestService.submitRequest(
+                1,
+                asset.getId(),
+                "Rollback assignment test",
+                java.time.LocalDate.now().plusDays(4)
+        );
+        doThrow(new IllegalStateException("Injected assignment failure"))
+                .when(assignmentRepositorySpy)
+                .create(any(AssignmentDraft.class));
+
+        try {
+            assertThrows(RuntimeException.class,
+                    () -> assetRequestService.approveRequest(
+                            request.getRequestId(),
+                            managerId
+                    ));
+        } finally {
+            reset(assignmentRepositorySpy);
+        }
+
+        assertEquals(AssetRequest.Status.PENDING,
+                assetRequestRepository.findByRequestId(request.getRequestId())
+                        .orElseThrow().getStatus());
+        assertEquals(Asset.STATUS_AVAILABLE,
+                assetRepository.findById(asset.getId()).orElseThrow().getStatus());
+        assertEquals(0, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM assignment WHERE request_id = ?",
+                Integer.class,
+                request.getRequestId()
+        ));
+    }
+
+    @Test
+    void failedRequestDecisionPersistenceRollsBackAssetClaim() {
+        int managerId = createManager();
+        Asset asset = createLifecycleTestAsset("REQUEST-DECISION-ROLLBACK");
+        AssetRequest request = assetRequestService.submitRequest(
+                1,
+                asset.getId(),
+                "Rollback decision test",
+                java.time.LocalDate.now().plusDays(4)
+        );
+        doAnswer(invocation -> {
+            invocation.callRealMethod();
+            throw new IllegalStateException("Injected decision persistence failure");
+        }).when(assetRequestRepository)
+                .saveDecisionIfPending(any(AssetRequest.class));
+
+        try {
+            assertThrows(RuntimeException.class,
+                    () -> assetRequestService.approveRequest(
+                            request.getRequestId(),
+                            managerId
+                    ));
+        } finally {
+            reset(assetRequestRepository);
+        }
+
+        AssetRequest unchanged = assetRequestRepository
+                .findByRequestId(request.getRequestId())
+                .orElseThrow();
+        assertEquals(AssetRequest.Status.PENDING, unchanged.getStatus());
+        assertNull(unchanged.getDecisionManagerId());
+        assertNull(unchanged.getDecisionAt());
+        assertEquals(Asset.STATUS_AVAILABLE,
+                assetRepository.findById(asset.getId()).orElseThrow().getStatus());
+        assertEquals(0, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM assignment WHERE request_id = ?",
+                Integer.class,
+                request.getRequestId()
+        ));
+    }
+
+    @Test
+    void concurrentApprovalsCreateOnlyOneRequestLinkedAssignment()
+            throws Exception {
+        int managerId = createManager();
+        Asset asset = createLifecycleTestAsset("REQUEST-CONCURRENT");
+        AssetRequest request = assetRequestService.submitRequest(
+                1,
+                asset.getId(),
+                "Concurrent decision test",
+                java.time.LocalDate.now().plusDays(4)
+        );
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Boolean> first = executor.submit(
+                    () -> tryApproveRequest(start, request.getRequestId(), managerId));
+            Future<Boolean> second = executor.submit(
+                    () -> tryApproveRequest(start, request.getRequestId(), managerId));
+            start.countDown();
+
+            assertEquals(1, (first.get() ? 1 : 0) + (second.get() ? 1 : 0));
+            assertEquals(AssetRequest.Status.APPROVED,
+                    assetRequestRepository.findByRequestId(request.getRequestId())
+                            .orElseThrow().getStatus());
+            assertEquals(1, jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM assignment WHERE request_id = ?",
+                    Integer.class,
+                    request.getRequestId()
+            ));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void competingApprovalAndRejectionPersistOnlyOneDecision()
+            throws Exception {
+        int managerId = createManager();
+        Asset asset = createLifecycleTestAsset("REQUEST-DECISION-RACE");
+        AssetRequest request = assetRequestService.submitRequest(
+                1,
+                asset.getId(),
+                "Competing decision test",
+                java.time.LocalDate.now().plusDays(4)
+        );
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Boolean> approval = executor.submit(
+                    () -> tryApproveRequest(start, request.getRequestId(), managerId));
+            Future<Boolean> rejection = executor.submit(() -> {
+                start.await();
+                try {
+                    assetRequestService.rejectRequest(
+                            request.getRequestId(),
+                            managerId,
+                            "Competing rejection"
+                    );
+                    return true;
+                } catch (com.iams.exception.AssetRequestConflictException conflict) {
+                    return false;
+                }
+            });
+            start.countDown();
+
+            assertEquals(1, (approval.get() ? 1 : 0) + (rejection.get() ? 1 : 0));
+            AssetRequest decided = assetRequestRepository
+                    .findByRequestId(request.getRequestId())
+                    .orElseThrow();
+            int assignmentCount = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM assignment WHERE request_id = ?",
+                    Integer.class,
+                    request.getRequestId()
+            );
+            if (decided.getStatus() == AssetRequest.Status.APPROVED) {
+                assertEquals(1, assignmentCount);
+                assertEquals(Asset.STATUS_ASSIGNED,
+                        assetRepository.findById(asset.getId())
+                                .orElseThrow().getStatus());
+            } else {
+                assertEquals(AssetRequest.Status.REJECTED, decided.getStatus());
+                assertEquals(0, assignmentCount);
+                assertEquals(Asset.STATUS_AVAILABLE,
+                        assetRepository.findById(asset.getId())
+                                .orElseThrow().getStatus());
+            }
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     @Test
@@ -485,6 +758,34 @@ class MySqlProfileIntegrationTest {
                 Integer.class,
                 asset.getId()
         ));
+    }
+
+    @Test
+    @Transactional
+    void assetStatusBulkUpdatesClearPersistenceContext() {
+        Asset asset = createLifecycleTestAsset("STATUS-CONTEXT");
+        AssetEntity managed = entityManager.find(AssetEntity.class, asset.getId());
+        assertNotNull(managed);
+
+        assertTrue(assetRepository.claimIfAvailable(asset.getId()));
+        assertFalse(entityManager.contains(managed));
+        managed = entityManager.find(AssetEntity.class, asset.getId());
+        assertEquals(Asset.STATUS_ASSIGNED, managed.getStatus());
+
+        assertTrue(assetRepository.makeAvailableIfAssigned(asset.getId()));
+        assertFalse(entityManager.contains(managed));
+        managed = entityManager.find(AssetEntity.class, asset.getId());
+        assertEquals(Asset.STATUS_AVAILABLE, managed.getStatus());
+
+        assertTrue(assetRepository.markForMaintenanceIfAvailable(asset.getId()));
+        assertFalse(entityManager.contains(managed));
+        managed = entityManager.find(AssetEntity.class, asset.getId());
+        assertEquals(Asset.STATUS_MAINTENANCE, managed.getStatus());
+
+        assertTrue(assetRepository.makeAvailableIfInMaintenance(asset.getId()));
+        assertFalse(entityManager.contains(managed));
+        managed = entityManager.find(AssetEntity.class, asset.getId());
+        assertEquals(Asset.STATUS_AVAILABLE, managed.getStatus());
     }
 
     @Test
@@ -1031,6 +1332,35 @@ class MySqlProfileIntegrationTest {
             );
             jdbcTemplate.update("DELETE FROM app_user WHERE user_id = ?", 1_002L);
             jdbcTemplate.update("DELETE FROM app_user WHERE user_id = ?", 1_001L);
+        }
+    }
+
+    private int createManager() {
+        String email = "request-manager-" + UUID.randomUUID() + "@example.test";
+        jdbcTemplate.update(
+                "INSERT INTO app_user (name, email, role) VALUES (?, ?, ?)",
+                "Request Decision Manager",
+                email,
+                "IT_ASSET_MANAGER"
+        );
+        Long managerId = jdbcTemplate.queryForObject(
+                "SELECT user_id FROM app_user WHERE email = ?",
+                Long.class,
+                email
+        );
+        return Math.toIntExact(managerId);
+    }
+
+    private boolean tryApproveRequest(
+            CountDownLatch start,
+            Long requestId,
+            int managerId) throws Exception {
+        start.await();
+        try {
+            assetRequestService.approveRequest(requestId, managerId);
+            return true;
+        } catch (com.iams.exception.AssetRequestConflictException conflict) {
+            return false;
         }
     }
 
