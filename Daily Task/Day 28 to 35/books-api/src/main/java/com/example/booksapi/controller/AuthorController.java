@@ -16,6 +16,7 @@ import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -23,6 +24,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
@@ -37,6 +39,7 @@ import java.util.List;
         produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE}
 )
 @Tag(name = "Authors", description = "Author CRUD, pagination, and nested /authors/{id}/books endpoints")
+@SecurityRequirement(name = "httpBasic")
 public class AuthorController {
 
     private final AuthorService authorService;
@@ -71,6 +74,7 @@ public class AuthorController {
                     content = @Content(mediaType = "application/problem+json",
                             schema = @Schema(implementation = OpenApiConfig.ApiProblemDetail.class)))
     })
+    @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
     @GetMapping
     public ResponseEntity<AuthorPageResponse> getAllAuthors(
             @Parameter(description = "Zero-based page index", example = "0")
@@ -155,6 +159,7 @@ public class AuthorController {
                     )
             )
     })
+    @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
     @GetMapping("/{id}")
     public ResponseEntity<Author> getAuthorById(
             @Parameter(description = "Author ID", example = "1") @PathVariable Long id
@@ -191,6 +196,7 @@ public class AuthorController {
                                     }
                                     """)))
     })
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping(consumes = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
     public ResponseEntity<Author> createAuthor(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "Author details", required = true,
@@ -233,6 +239,7 @@ public class AuthorController {
                     content = @Content(mediaType = "application/problem+json",
                             schema = @Schema(implementation = OpenApiConfig.ApiProblemDetail.class)))
     })
+    @PreAuthorize("hasRole('ADMIN')")
     @PutMapping(value = "/{id}", consumes = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
     public ResponseEntity<Author> updateAuthor(
             @Parameter(description = "Author ID", example = "1") @PathVariable Long id,
@@ -259,6 +266,7 @@ public class AuthorController {
                     content = @Content(mediaType = "application/problem+json",
                             schema = @Schema(implementation = OpenApiConfig.ApiProblemDetail.class)))
     })
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteAuthor(
             @Parameter(description = "Author ID", example = "1") @PathVariable Long id
@@ -336,6 +344,7 @@ public class AuthorController {
                     )
             )
     })
+    @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
     @GetMapping("/{id}/books")
     public ResponseEntity<List<Book>> getBooksByAuthor(
             @Parameter(description = "Author ID", example = "1") @PathVariable Long id
@@ -433,6 +442,7 @@ public class AuthorController {
                     )
             )
     })
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping(value = "/{id}/books", consumes = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
     public ResponseEntity<Book> addBookForAuthor(
             @Parameter(description = "Author ID", example = "2") @PathVariable Long id,

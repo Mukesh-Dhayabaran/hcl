@@ -1,11 +1,11 @@
-# Books API — Day 34
+# Books API — Day 37
 
 This Spring Boot REST API demonstrates Spring Data JPA entity relationships, paginated and sorted searches, fetch joins, transactional stock borrowing, rollback, and optimistic locking. It retains the existing JSON/XML book representations, validation rules, CRUD endpoints, and ProblemDetail error responses.
 
 ## Technologies
 
 - Java 17 and Spring Boot 3.4.1
-- Spring MVC, Jakarta Bean Validation, Spring Data JPA, and Hibernate
+- Spring MVC, Jakarta Bean Validation, Spring Security, Spring Data JPA, and Hibernate
 - MySQL with Flyway-managed schema migrations
 - JUnit 5 and Spring Boot Test
 
@@ -51,6 +51,62 @@ The MySQL integration tests exercise successful and rejected borrows, and prove 
 - Create and replacement requests retain the existing ISBN checksum, required-field, length, inventory, and optional positive `authorId` validation. Partial updates validate supplied fields only.
 - Validation, malformed payload, invalid parameter, not-found, and conflict errors are handled centrally as ProblemDetail responses.
 
+## Authentication and authorization
+
+Authentication verifies who is making a request; authorization determines what that authenticated user may do. The API uses HTTP Basic authentication over the Spring Security filter chain. The chain extracts and verifies Basic credentials, applies CORS and URL authorization rules, and invokes the custom JSON handlers for authentication and access-denied failures. Swagger UI and OpenAPI JSON are public; the Books and Authors APIs require a valid account.
+
+`DatabaseUserDetailsService` loads enabled users and their roles from the `users`, `roles`, and `user_roles` tables. Passwords are stored only as BCrypt hashes using Spring's `BCryptPasswordEncoder`; credentials are never seeded by Flyway. A role is stored as an authority such as `ROLE_ADMIN`. URL rules use `hasRole("ADMIN")`, which checks the corresponding `ROLE_ADMIN` authority. Controller `@PreAuthorize` annotations repeat the role policy at method invocation time. Security checks intentionally do not appear in service methods so direct service tests and internal service use do not require a web security context.
+
+| Operation | USER | ADMIN |
+|---|---:|---:|
+| List/get books | Allow | Allow |
+| Borrow books | Allow | Allow |
+| Create/update/patch/delete books | Deny | Allow |
+| List/get authors | Allow | Allow |
+| Get books by author | Allow | Allow |
+| Create/update/delete authors | Deny | Allow |
+| Add a book under an author | Deny | Allow |
+
+### Provisioning accounts
+
+There is no public registration endpoint. Create each account as a separate, explicitly enabled, non-web command-line operation. Set the inputs in the process environment; do not put real passwords in source control or command history. The operation hashes the password, accepts only the `USER` or `ADMIN` role, and refuses to change an existing username.
+
+PowerShell example for a USER account (supply a unique, strong password securely):
+
+```powershell
+$env:DB_USERNAME = "<your-mysql-username>"
+$env:DB_PASSWORD = "<your-mysql-password>"
+$env:BOOKS_PROVISIONING_ENABLED = "true"
+$env:BOOKS_PROVISIONING_USERNAME = "demo-user"
+$env:BOOKS_PROVISIONING_PASSWORD = "<secure-user-password>"
+$env:BOOKS_PROVISIONING_ROLE = "USER"
+.\mvnw.cmd spring-boot:run -Dspring-boot.run.arguments="--spring.main.web-application-type=none"
+```
+
+Run the operation again with a distinct username, a separately supplied password, and `BOOKS_PROVISIONING_ROLE=ADMIN` to provision the ADMIN account. After each successful run, set `BOOKS_PROVISIONING_ENABLED=false` or remove it before starting the API normally. The default is disabled, so normal application startup does not provision users. A duplicate username is an error; it never triggers password replacement.
+
+### Postman, CSRF, and CORS
+
+In Postman, select **Authorization → Basic Auth**, enter the provisioned username and password, and send requests to `http://localhost:8081`. Do not send Basic credentials over an untrusted network; use TLS outside local development.
+
+CSRF protection is disabled because this is a stateless, Postman-oriented REST API using explicit HTTP Basic credentials. This is not a blanket recommendation for browser applications: browsers may automatically resend cached Basic credentials, so a malicious site could cause authenticated cross-site requests. For browser-facing deployments, reassess CSRF protection and prefer an appropriate browser-safe authentication design.
+
+CORS is restricted to explicit configured origins. Set `BOOKS_ALLOWED_ORIGINS` to a comma-separated list such as `https://library.example.com,http://localhost:3000`; wildcard origins are rejected. CORS controls which browser origins may read responses and does not replace authentication or authorization.
+
+Unauthenticated requests and invalid credentials return HTTP 401; authenticated users lacking permission receive HTTP 403. Both use `application/json` with the same fields:
+
+```json
+{
+  "type": "https://api.books.example.com/errors/unauthorized",
+  "title": "Unauthorized",
+  "status": 401,
+  "detail": "Authentication is required to access this resource.",
+  "timestamp": "2026-12-30T10:20:30Z"
+}
+```
+
+The 403 response uses type `https://api.books.example.com/errors/forbidden`, title `Forbidden`, status `403`, a generic authorization detail, and a timestamp. These responses are written in the security filter chain and do not depend on the MVC exception advice.
+
 ## Database configuration
 
 The application uses a local MySQL database named `books_db` on port `3306`. Set `DB_USERNAME` and `DB_PASSWORD` in the environment; credentials must not be added to source files.
@@ -62,7 +118,7 @@ $env:DB_USERNAME = "<your-mysql-username>"
 $env:DB_PASSWORD = "<your-mysql-password>"
 ```
 
-Flyway applies `V1__create_books_and_authors_schema.sql`, `V2__seed_initial_books_and_authors.sql`, and `V3__add_book_version.sql`. The schema is validated by Hibernate; it is not recreated by the application.
+Flyway applies `V1__create_books_and_authors_schema.sql`, `V2__seed_initial_books_and_authors.sql`, `V3__add_book_version.sql`, and `V4__create_users_and_roles.sql`. V4 creates the constrained users, roles, and user-role relationship tables and seeds only the `ROLE_USER` and `ROLE_ADMIN` role names. Hibernate validates the schema; it is not recreated by the application.
 
 ## Run and verify
 
@@ -75,6 +131,7 @@ From `books-api`:
 The API listens on port `8081`; OpenAPI JSON is served at `/v3/api-docs`. Run the focused author and Books controller/validation tests, followed by the MySQL-backed integration tests and complete verification:
 
 ```powershell
+.\mvnw.cmd "-Dtest=SecurityAuthorizationTest" test
 .\mvnw.cmd "-Dtest=AuthorRequestValidationTest,AuthorControllerTest,AuthorServiceTest,BookControllerValidationTest" test
 .\mvnw.cmd "-Dtest=AuthorServiceIntegrationTest,BooksDataAccessIntegrationTest" test
 .\mvnw.cmd clean verify

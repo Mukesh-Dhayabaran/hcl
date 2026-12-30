@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -22,6 +23,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
@@ -35,6 +37,7 @@ import java.net.URI;
         produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE}
 )
 @Tag(name = "Books", description = "CRUD, search, and partial-update endpoints for library books")
+@SecurityRequirement(name = "httpBasic")
 public class BookController {
 
     private static final String VALIDATION_ERROR_EXAMPLE = """
@@ -129,6 +132,7 @@ public class BookController {
                     )
             )
     })
+    @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
     @GetMapping
     public ResponseEntity<BookPageResponse> getBooks(
             @Parameter(description = "Filter by partial case-insensitive title", example = "Clean")
@@ -167,6 +171,7 @@ public class BookController {
             @ApiResponse(responseCode = "409", description = "Insufficient stock or optimistic locking conflict",
                     content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = OpenApiConfig.ApiProblemDetail.class)))
     })
+    @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
     @PostMapping(value = "/{id}/borrow", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Book> borrowBook(
             @Parameter(description = "Book ID", example = "1") @PathVariable Long id,
@@ -221,6 +226,7 @@ public class BookController {
                     )
             )
     })
+    @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
     @GetMapping("/{id}")
     public ResponseEntity<Book> getBookById(
             @Parameter(description = "Book ID", example = "1") @PathVariable Long id
@@ -282,6 +288,7 @@ public class BookController {
                     )
             )
     })
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping(consumes = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
     public ResponseEntity<Book> createBook(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -366,6 +373,7 @@ public class BookController {
                     )
             )
     })
+    @PreAuthorize("hasRole('ADMIN')")
     @PutMapping(value = "/{id}", consumes = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
     public ResponseEntity<Book> updateBook(
             @Parameter(description = "Book ID", example = "1") @PathVariable Long id,
@@ -445,6 +453,7 @@ public class BookController {
                     )
             )
     })
+    @PreAuthorize("hasRole('ADMIN')")
     @PatchMapping(value = "/{id}", consumes = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_XML_VALUE})
     public ResponseEntity<Book> patchBook(
             @Parameter(description = "Book ID", example = "1") @PathVariable Long id,
@@ -483,6 +492,7 @@ public class BookController {
                     )
             )
     })
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteBook(
             @Parameter(description = "Book ID", example = "1") @PathVariable Long id

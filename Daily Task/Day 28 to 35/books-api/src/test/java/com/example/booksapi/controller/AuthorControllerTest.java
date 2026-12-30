@@ -1,5 +1,8 @@
 package com.example.booksapi.controller;
 
+import com.example.booksapi.config.SecurityConfiguration;
+import com.example.booksapi.config.JsonAccessDeniedHandler;
+import com.example.booksapi.config.JsonAuthenticationEntryPoint;
 import com.example.booksapi.exception.AuthorNotFoundException;
 import com.example.booksapi.model.Author;
 import com.example.booksapi.model.AuthorPageResponse;
@@ -13,7 +16,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.security.test.context.support.WithMockUser;
 
 import java.util.List;
 
@@ -30,7 +36,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(AuthorController.class)
+@Import({SecurityConfiguration.class, JsonAuthenticationEntryPoint.class, JsonAccessDeniedHandler.class})
+@WithMockUser(roles = "ADMIN")
 class AuthorControllerTest {
+
+    @MockitoBean
+    private UserDetailsService userDetailsService;
 
     @Autowired
     private MockMvc mockMvc;
